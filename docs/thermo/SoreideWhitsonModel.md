@@ -207,7 +207,7 @@ fluid.addComponent("CO2", 0.02);
 fluid.addComponent("methane", 0.03);
 
 // Add 0.5 mol/s NaCl-equivalent salt to the system
-fluid.addSalinity("NaCl", 0.5, "mole/sec");
+fluid.addSalinity(0.5, "mole/sec");
 
 // Keep LEGACY (default), or explicitly select a newer parameterization
 fluid.setSoreideWhitsonParameterization("BURGOYNE_NIELSEN_2026");
@@ -217,13 +217,12 @@ fluid.setSoreideWhitsonParameterization("BURGOYNE_NIELSEN_2026");
 
 | Method | Description |
 |--------|-------------|
-| `setSalinity(value, unit)` | Set total salinity (mole/sec or mole/hr) |
-| `addSalinity(value, unit)` | Add to existing salinity |
-| `addSalinity(saltType, value, unit)` | Add specific salt type with conversion factor |
-| `getSalinity()` | Get current salinity in mole/sec |
+| `setSalinity(value, unit)` | Set NaCl-equivalent salt flow (`mole/sec` or `mole/hr`) |
+| `addSalinity(value, unit)` | Add to the NaCl-equivalent salt flow |
+| `getSalinity()` | Get the salt flow in mol/s |
 
-`addSalinity` and `setSalinity` store a salt amount flow in mol/s (or mol/h after conversion),
-not a concentration. During a Søreide-Whitson TP flash, NeqSim divides this salt amount by the
+`addSalinity` and `setSalinity` store the salt flow in mol/s. During a
+Søreide-Whitson TP flash, NeqSim divides this salt flow by the
 total aqueous-phase mass flow, used as the model's water-mass basis, to obtain the working
 concentration in mol/kg H₂O. With exactly 1 kg/s water, 3.01 mol/s NaCl represents an initial
 3.01 mol/kg H₂O basis; the flashed concentration can differ slightly as CO₂ dissolves.
@@ -398,19 +397,17 @@ fluid.addComponent("methane", 0.03);
 fluid.addComponent("CO2", 0.015);
 fluid.addComponent("ethane", 0.005);
 
-// Set formation water salinity (100,000 ppm NaCl equivalent)
-fluid.setSalinity(100000.0 / 58440.0, "mole/sec");  // Convert ppm to molality
+// Specify feed component flow on a 1 mol/s basis and 0.03 mol/s NaCl-equivalent salt
+fluid.setTotalFlowRate(1.0, "mole/sec");
+fluid.setSalinity(0.03, "mole/sec");
 
-// Or add specific salts
-// fluid.addSalinity("NaCl", 1.5, "mole/sec");
-// fluid.addSalinity("CaCl2", 0.1, "mole/sec");
-
+fluid.createDatabase(true);
+fluid.setMixingRule(11);
 // Perform flash calculation
 ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-ops.TPflash();
+ops.TPflashSoreideWhitson();
 
-// Results
-System.out.println("Number of phases: " + fluid.getNumberOfPhases());
+// Dissolved methane in mole ppm
 double aqueousMethaneMolePpm =
     fluid.getPhase("aqueous").getComponent("methane").getx() * 1.0e6;
 ```
@@ -455,11 +452,12 @@ produced_water.addComponent("CO2", 0.02)
 produced_water.addComponent("ethane", 0.008)
 produced_water.addComponent("propane", 0.002)
 
-# Set North Sea formation water salinity (~80,000 ppm TDS)
-produced_water.addSalinity("NaCl", 1.2, "mole/sec")  # Dominant salt
-produced_water.addSalinity("CaCl2", 0.08, "mole/sec")
-produced_water.addSalinity("MgCl2", 0.03, "mole/sec")
+# Set NaCl-equivalent salt flow
+produced_water.setTotalFlowRate(1.0, "mole/sec")
+produced_water.addSalinity(0.03, "mole/sec")
 
+produced_water.createDatabase(True)
+produced_water.setMixingRule(11)
 # Initial flash at separator conditions
 ops = ThermodynamicOperations(produced_water)
 ops.TPflash()
@@ -496,8 +494,10 @@ pw_fluid.addComponent("CO2", 0.025)
 pw_fluid.addComponent("ethane", 0.01)
 pw_fluid.addComponent("propane", 0.005)
 
-# Formation water salinity
-pw_fluid.addSalinity("NaCl", 1.0, "mole/sec")
+# NaCl-equivalent salt flow at the specified inlet rate
+pw_fluid.addSalinity(1.0, "mole/sec")
+pw_fluid.createDatabase(True)
+pw_fluid.setMixingRule(11)
 
 # Build process
 process = ProcessSystem()

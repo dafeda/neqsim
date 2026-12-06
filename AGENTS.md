@@ -241,9 +241,8 @@ Full rules: AGENT_REFERENCE.md Part B.
 
 ## Continuous improvement
 
-Improving the docs, agents and skills used — and their hand-offs — is part of every task, not a
-follow-up. Fix missing patterns, API signatures and gotchas in the owning `SKILL.md`/`*.agent.md`,
-add cross-references both ways, and keep site-specific detail in the enterprise repos.
+Fix guidance gaps that affect the task in the owning `SKILL.md` or `*.agent.md`.
+Link to the canonical reference and keep site-specific detail in the enterprise repos.
 
 **Where new agents, skills and tooling go (mandatory):**
 - Equinor- or company-specific content (internal systems, shares, asset data, TRs, policy) goes in
@@ -254,13 +253,12 @@ add cross-references both ways, and keep site-specific detail in the enterprise 
   Do not mirror community or enterprise skills here. Full guide:
   [where-does-this-go.md](https://github.com/equinor/neqsim-community-skills/blob/main/docs/where-does-this-go.md).
 
-A change is not done until, in the same branch and PR:
-
-- the `docs/` page for every class whose behaviour, defaults or public API changed says what the
-  code now does, with its snippets covered by a test;
-- the owning skill and any agent that recommends the changed API give the new recommendation and
-  bump `last_verified`;
-- a recommendation between alternatives (solver, EOS, method) states the measurement behind it:
-  cases, what was compared, date. Replace it when a new measurement disagrees; do not stack advice.
+- Update the canonical documentation in the same PR when a change adds a public API, changes
+  behavior users rely on, or makes existing guidance inaccurate. Internal refactors and equivalent
+  call-site changes require no documentation updates. Keep changed code examples test-verified.
+- Update skills and agents only when their own guidance needs to change. Link to the canonical
+  reference and bump `last_verified` when the updated guidance has been verified.
+- When recommending one solver, EOS, or method over another, state the measurement behind it:
+  cases, what was compared, and date. Replace the recommendation when new measurements disagree.
 
 If nothing needed updating, say so in the PR description.

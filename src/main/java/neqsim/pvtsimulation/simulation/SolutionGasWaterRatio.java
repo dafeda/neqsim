@@ -1,5 +1,7 @@
 package neqsim.pvtsimulation.simulation;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import neqsim.thermo.ThermodynamicConstantsInterface;
 import neqsim.thermo.phase.PhaseType;
 import neqsim.thermo.system.SystemElectrolyteCPAstatoil;
@@ -41,6 +43,7 @@ import neqsim.util.ExcludeFromJacocoGeneratedReport;
  * @version $Id: $Id
  */
 public class SolutionGasWaterRatio extends BasePVTsimulation {
+  private static final Logger logger = LogManager.getLogger(SolutionGasWaterRatio.class);
 
   /**
    * Calculation method for Rsw.
@@ -341,10 +344,10 @@ public class SolutionGasWaterRatio extends BasePVTsimulation {
     // Run flash calculation
     ThermodynamicOperations ops = new ThermodynamicOperations(system);
     try {
-      ops.TPflash();
+      ops.TPflashSoreideWhitson();
     } catch (Exception e) {
       // Log the exception and return 0 for now
-      System.err.println("Søreide-Whitson flash failed: " + e.getMessage());
+      logger.error("Søreide-Whitson flash failed: {}", e.getMessage());
       return 0.0;
     }
 

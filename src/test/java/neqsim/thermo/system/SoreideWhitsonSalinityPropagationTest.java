@@ -1,28 +1,147 @@
 package neqsim.thermo.system;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import neqsim.NeqSimTest;
+import neqsim.process.equipment.heatexchanger.Heater;
+import neqsim.process.equipment.stream.Stream;
+import neqsim.process.equipment.valve.ThrottlingValve;
 import neqsim.thermo.component.ComponentEosInterface;
 import neqsim.thermo.component.attractiveeosterm.AttractiveTermInterface;
 import neqsim.thermo.component.attractiveeosterm.AttractiveTermPr1978;
 import neqsim.thermo.mixingrule.SoreideWhitsonParameterization;
 import neqsim.thermo.phase.PhaseSoreideWhitson;
+import neqsim.thermo.phase.PhaseType;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.flashops.TPflash;
 
-/** Regression coverage for the salinity state used by the Soreide-Whitson water alpha. */
+/**
+ * Regression coverage for routing the Soreide-Whitson flash and propagating salinity to water alpha.
+ *
+ * @author NeqSim
+ * @version 1.0
+ */
 class SoreideWhitsonSalinityPropagationTest extends NeqSimTest {
+  /**
+   * Verify that both model-selecting methods match the named flash's equilibrium and aqueous salinity.
+   *
+   * @param parameterization aqueous interaction parameter set
+   */
+  @ParameterizedTest
+  @EnumSource(SoreideWhitsonParameterization.class)
+  void modelSelectedAndLegacyFlashesMatchNamedFlash(SoreideWhitsonParameterization parameterization) {
+    SystemSoreideWhitson expected = fluid(0.05, parameterization);
+    SystemInterface modelSelected = expected.clone();
+    SystemInterface legacy = expected.clone();
+    new ThermodynamicOperations(expected).TPflashSoreideWhitson();
+    new ThermodynamicOperations(modelSelected).TPflashForModel();
+    new ThermodynamicOperations(legacy).TPflash();
+
+    double expectedSalinity = ((PhaseSoreideWhitson) expected.getPhase(PhaseType.AQUEOUS)).getSalinityConcentration();
+    for (SystemInterface actual : new SystemInterface[] {modelSelected, legacy}) {
+      double salinity = ((PhaseSoreideWhitson) actual.getPhase(PhaseType.AQUEOUS)).getSalinityConcentration();
+      assertTrue(salinity > 0.0, "model-aware flash must update the aqueous salinity");
+      assertEquals(expectedSalinity, salinity, 1e-12);
+      assertEquals(expected.getNumberOfPhases(), actual.getNumberOfPhases());
+      for (int phase = 0; phase < expected.getNumberOfPhases(); phase++) {
+        assertEquals(expected.getPhase(phase).getType(), actual.getPhase(phase).getType());
+        assertEquals(expected.getBeta(phase), actual.getBeta(phase), 1e-12);
+        assertArrayEquals(expected.getPhase(phase).getMolarComposition(), actual.getPhase(phase).getMolarComposition(),
+            1e-12);
+      }
+    }
+  }
+
+  /** Verify that selecting the specialized flash rejects an incompatible fluid before changing its state. */
+  @Test
+  void namedSoreideWhitsonFlashRejectsOtherModels() {
+    SystemInterface fluid = new SystemSrkEos(318.15, 40.0);
+    ThermodynamicOperations operations = new ThermodynamicOperations(fluid);
+    assertThrows(IllegalArgumentException.class, operations::TPflashSoreideWhitson);
+    assertNull(operations.getOperation());
+  }
+
+  /** Verify that the model-selecting entry point honors a TP flash override. */
+  @Test
+  void modelSelectedFlashHonorsOverride() {
+    SystemSoreideWhitson brine = new SystemSoreideWhitson(318.15, 40.0);
+    ThermodynamicOperations operations = new ThermodynamicOperations(brine) {
+      private static final long serialVersionUID = 1L;
+
+      /** {@inheritDoc} */
+      @Override
+      public void TPflash() {
+        throw new UnsupportedOperationException("TPflash override invoked");
+      }
+    };
+
+    UnsupportedOperationException exception = assertThrows(UnsupportedOperationException.class,
+        operations::TPflashForModel);
+
+    assertEquals("TPflash override invoked", exception.getMessage());
+  }
+
+  /** Verify that implicit selection still uses the standard solver for a Soreide-Whitson subclass. */
+  @Test
+  void legacyFlashKeepsStandardSolverForBrineSubclass() {
+    SystemSoreideWhitson subclass = new SystemSoreideWhitson(318.15, 40.0) {
+      private static final long serialVersionUID = 1L;
+
+      /** {@inheritDoc} */
+      @Override
+      public boolean calcSalinity() {
+        throw new AssertionError("Only exact Soreide-Whitson systems should reach salinity iteration implicitly");
+      }
+    };
+    ThermodynamicOperations operations = new ThermodynamicOperations(
+        configureFluid(subclass, 0.05, SoreideWhitsonParameterization.LEGACY));
+
+    operations.TPflash();
+
+    assertEquals(TPflash.class, operations.getOperation().getClass());
+  }
+
+  /** Verify that TP equipment recalculates salinity after a change in both temperature and pressure. */
+  @Test
+  void heaterAndIsothermalValveUseBrineFlash() {
+    Stream inlet = new Stream("Brine feed", fluid(0.05, SoreideWhitsonParameterization.LEGACY));
+    inlet.run();
+    Heater heater = new Heater("Brine heater", inlet);
+    heater.setOutletTemperature(330.0, "K");
+    heater.run();
+    ThrottlingValve valve = new ThrottlingValve("Brine valve", heater.getOutletStream());
+    valve.setIsoThermal(true);
+    valve.setOutletPressure(35.0, "bara");
+    valve.run();
+
+    SystemInterface actual = valve.getOutletStream().getFluid();
+    assertEquals(330.0, actual.getTemperature("K"), 1e-12);
+    assertEquals(35.0, actual.getPressure("bara"), 1e-12);
+    SystemSoreideWhitson expected = fluid(0.05, SoreideWhitsonParameterization.LEGACY);
+    expected.setTemperature(330.0, "K");
+    expected.setPressure(35.0, "bara");
+    new ThermodynamicOperations(expected).TPflashSoreideWhitson();
+
+    PhaseSoreideWhitson expectedAqueous = (PhaseSoreideWhitson) expected.getPhase(PhaseType.AQUEOUS);
+    PhaseSoreideWhitson actualAqueous = (PhaseSoreideWhitson) actual.getPhase(PhaseType.AQUEOUS);
+    assertEquals(expectedAqueous.getSalinityConcentration(), actualAqueous.getSalinityConcentration(), 1e-6);
+    assertArrayEquals(expectedAqueous.getMolarComposition(), actualAqueous.getMolarComposition(), 1e-8);
+  }
+
   @ParameterizedTest
   @EnumSource(SoreideWhitsonParameterization.class)
   void flashPropagatesSalinityToWaterAlphaAndDerivatives(SoreideWhitsonParameterization parameterization) {
     double previousAlpha = 0.0;
     for (double salt : new double[] {0.0, 0.05, 0.10}) {
       SystemSoreideWhitson system = fluid(salt, parameterization);
-      new ThermodynamicOperations(system).TPflash();
+      new ThermodynamicOperations(system).TPflashSoreideWhitson();
       double concentration = ((PhaseSoreideWhitson) system.getPhase("aqueous")).getSalinityConcentration();
       assertEquals(salt == 0.0, concentration == 0.0);
       for (int phase = 0; phase < system.getNumberOfPhases(); phase++) {
@@ -50,14 +169,14 @@ class SoreideWhitsonSalinityPropagationTest extends NeqSimTest {
   @Test
   void resettingClonedBrineToZeroRestoresFreshwaterWithoutChangingOriginal() {
     SystemSoreideWhitson brine = fluid(0.10, SoreideWhitsonParameterization.LEGACY);
-    new ThermodynamicOperations(brine).TPflash();
+    new ThermodynamicOperations(brine).TPflashSoreideWhitson();
     double originalAlpha = brine.getPhase("aqueous").getComponent("water").getAttractiveTerm()
         .alpha(brine.getTemperature());
     SystemSoreideWhitson reset = brine.clone();
     reset.setSalinity(0.0, "mole/sec");
-    new ThermodynamicOperations(reset).TPflash();
+    new ThermodynamicOperations(reset).TPflashSoreideWhitson();
     SystemSoreideWhitson fresh = fluid(0.0, SoreideWhitsonParameterization.LEGACY);
-    new ThermodynamicOperations(fresh).TPflash();
+    new ThermodynamicOperations(fresh).TPflashSoreideWhitson();
     assertEquals(0.0, ((PhaseSoreideWhitson) reset.getPhase("aqueous")).getSalinityConcentration(), 0.0);
     assertEquals(originalAlpha,
         brine.getPhase("aqueous").getComponent("water").getAttractiveTerm().alpha(brine.getTemperature()), 0.0);
@@ -76,23 +195,42 @@ class SoreideWhitsonSalinityPropagationTest extends NeqSimTest {
   void lossAndReturnOfAqueousPhaseRefreshesAttractiveTermState() {
     SystemSoreideWhitson system = fluid(0.10, SoreideWhitsonParameterization.LEGACY);
     ThermodynamicOperations operations = new ThermodynamicOperations(system);
-    operations.TPflash();
+    operations.TPflashSoreideWhitson();
     double brineAlpha = system.getPhase("aqueous").getComponent("water").getAttractiveTerm().alpha(318.15);
     system.setTemperature(700.0);
     system.setPressure(1.0);
-    operations.TPflash();
+    operations.TPflashSoreideWhitson();
     assertFalse(system.hasPhaseType("aqueous"));
     ComponentEosInterface water = (ComponentEosInterface) system.getPhase(0).getComponent("water");
     assertEquals(waterAlpha(700.0, water.getTC(), 0.0), water.getAttractiveTerm().alpha(700.0), 1e-12);
     system.setTemperature(318.15);
     system.setPressure(40.0);
-    operations.TPflash();
+    operations.TPflashSoreideWhitson();
     assertTrue(system.hasPhaseType("aqueous"));
     assertEquals(brineAlpha, system.getPhase("aqueous").getComponent("water").getAttractiveTerm().alpha(318.15), 1e-9);
   }
 
+  /**
+   * Creates a Soreide-Whitson brine fixture.
+   *
+   * @param salt salt amount in mol/s
+   * @param parameterization aqueous interaction parameter set
+   * @return configured brine
+   */
   private SystemSoreideWhitson fluid(double salt, SoreideWhitsonParameterization parameterization) {
-    SystemSoreideWhitson system = new SystemSoreideWhitson(318.15, 40.0);
+    return configureFluid(new SystemSoreideWhitson(318.15, 40.0), salt, parameterization);
+  }
+
+  /**
+   * Sets up the brine mixture for either the base system or a subtype.
+   *
+   * @param system system to populate
+   * @param salt salt amount in mol/s
+   * @param parameterization aqueous interaction parameter set
+   * @return configured brine
+   */
+  private SystemSoreideWhitson configureFluid(SystemSoreideWhitson system, double salt,
+      SoreideWhitsonParameterization parameterization) {
     system.addComponent("nitrogen", 0.1, "mole/sec");
     system.addComponent("CO2", 0.2, "mole/sec");
     system.addComponent("methane", 0.3, "mole/sec");

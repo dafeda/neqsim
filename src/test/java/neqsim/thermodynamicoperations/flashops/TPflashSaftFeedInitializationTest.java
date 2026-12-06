@@ -1,19 +1,25 @@
 package neqsim.thermodynamicoperations.flashops;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
+import neqsim.process.equipment.separator.Separator;
+import neqsim.process.equipment.stream.Stream;
 import neqsim.thermo.phase.PhaseType;
+import neqsim.thermo.system.SystemInterface;
 import neqsim.thermo.system.SystemSAFTVRMie;
+import neqsim.thermo.system.SystemSrkEos;
 import neqsim.thermodynamicoperations.ThermodynamicOperations;
+import neqsim.thermodynamicoperations.ThermodynamicOperations.FlashType;
 
 /**
  * Qualification of fresh-feed initialization and the SAFT-VR Mie TP-flash lifecycle.
  *
  * <p>
- * The synthetic methane/n-butane feed checks direct and public dispatch, strict equilibrium closure, poor
+ * The synthetic methane/n-butane feed checks direct and explicit facade calls, strict equilibrium closure, poor
  * initialization, state reuse, return continuity, and deterministic repeat. It is numerical qualification of the Java
  * calculation, not independent parameter validation.
  * </p>
@@ -48,6 +54,65 @@ class TPflashSaftFeedInitializationTest {
             (direct ? "direct" : "public") + " fresh feed at " + temperature + " K");
       }
     }
+  }
+
+  /** Verifies that the explicit method accepts only SAFT-VR Mie systems. */
+  @Test
+  void explicitSaftFlashRejectsOtherSystems() {
+    ThermodynamicOperations wrongSystem = new ThermodynamicOperations(new SystemSrkEos(200.0, 30.0));
+    assertThrows(IllegalArgumentException.class, wrongSystem::TPflashSAFT);
+  }
+
+  /** Verifies that the historical TP flash entry point still selects the dedicated SAFT solver. */
+  @Test
+  void legacyTpFlashMatchesNamedFlash() {
+    SystemSAFTVRMie reference = feed(200.0);
+    runFlash(reference, false);
+
+    SystemSAFTVRMie system = feed(200.0);
+    ThermodynamicOperations operations = new ThermodynamicOperations(system);
+    operations.TPflash();
+    assertEquals(TPflashSAFT.class, operations.getOperation().getClass());
+    system.init(3);
+
+    assertEquivalentState(reference, system, 1.0e-8, "legacy TP flash");
+  }
+
+  /** Verifies model selection in the TP specification wrapper and the main stream and separator entry points. */
+  @Test
+  void genericTpCallersKeepUsingSaftSolver() {
+    SystemSAFTVRMie reference = feed(200.0);
+    runFlash(reference, false);
+
+    SystemSAFTVRMie specified = feed(250.0);
+    ThermodynamicOperations operations = new ThermodynamicOperations(specified);
+    operations.flash(FlashType.TP, 200.0, 30.0, "K", "bara");
+    assertEquals(TPflashSAFT.class, operations.getOperation().getClass());
+    specified.init(3);
+    assertEquivalentState(reference, specified, 1.0e-8, "TP specification");
+
+    SystemInterface inletFluid = feed(200.0);
+    Stream inlet = new Stream("SAFT inlet", inletFluid);
+    inlet.run();
+    assertEquivalentState(reference, (SystemSAFTVRMie) inlet.getFluid(), 1.0e-8, "stream");
+
+    Separator separator = new Separator("SAFT separator", inlet);
+    separator.setPressureDrop(2.0);
+    separator.run();
+    SystemSAFTVRMie expectedAtOutlet = feed(200.0);
+    expectedAtOutlet.setPressure(28.0, "bara");
+    runFlash(expectedAtOutlet, false);
+    assertEquals(28.0, separator.getThermoSystem().getPressure("bara"), 1.0e-12);
+    assertEquivalentState(expectedAtOutlet, (SystemSAFTVRMie) separator.getThermoSystem(), 1.0e-8, "separator");
+  }
+
+  /** Verifies that the explicit method restores the original flow after normalization. */
+  @Test
+  void explicitSaftFlashRestoresLowFlow() {
+    SystemSAFTVRMie system = feed(200.0);
+    system.setTotalNumberOfMoles(1.0e-7);
+    new ThermodynamicOperations(system).TPflashSAFT();
+    assertEquals(1.0e-7, system.getTotalNumberOfMoles(), 1.0e-18);
   }
 
   @Test
@@ -91,7 +156,7 @@ class TPflashSaftFeedInitializationTest {
     if (direct) {
       new TPflashSAFT(system).run();
     } else {
-      new ThermodynamicOperations(system).TPflash();
+      new ThermodynamicOperations(system).TPflashSAFT();
     }
     system.init(3);
   }

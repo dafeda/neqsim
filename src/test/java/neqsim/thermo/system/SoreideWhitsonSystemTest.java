@@ -43,7 +43,7 @@ public class SoreideWhitsonSystemTest {
     testSystem.setTemperature(45.0, "C");
 
     ThermodynamicOperations testOps = new ThermodynamicOperations(testSystem);
-    testOps.TPflash();
+    testOps.TPflashSoreideWhitson();
 
     // Check phase mole fractions for both gas and aqueous phases
     double[] expectedGasFractions = {1.10818E-1, 2.21422E-1, 3.32456E-1, 3.32456E-1, 2.84796E-3};
@@ -83,7 +83,7 @@ public class SoreideWhitsonSystemTest {
     testSystem.setTemperature(45.0, "C");
 
     ThermodynamicOperations testOps = new ThermodynamicOperations(testSystem);
-    testOps.TPflash();
+    testOps.TPflashSoreideWhitson();
   }
 
   /**
@@ -107,7 +107,7 @@ public class SoreideWhitsonSystemTest {
     testSystem.setTemperature(45.0, "C");
 
     ThermodynamicOperations testOps = new ThermodynamicOperations(testSystem);
-    testOps.TPflash();
+    testOps.TPflashSoreideWhitson();
 
     // Check phase mole fractions for both gas and aqueous phases (with salinity)
     double[] expectedGasFractions = {1.10836E-1, 2.2151E-1, 3.32509E-1, 3.3251E-1, 2.63456E-3};
@@ -278,13 +278,13 @@ public class SoreideWhitsonSystemTest {
     system.init(1);
 
     ThermodynamicOperations operations = new ThermodynamicOperations(system);
-    operations.TPflash();
+    operations.TPflashSoreideWhitson();
     PhaseSoreideWhitson aqueous = (PhaseSoreideWhitson) system.getPhase(PhaseType.AQUEOUS);
     // Match the reference phase molality through NeqSim's salt-flow input.
     for (int iteration = 0; molality > 0.0 && iteration < 6; iteration++) {
       double aqueousMassFlow = aqueous.getNumberOfMolesInPhase() * aqueous.getMolarMass();
       system.setSalinity(molality * aqueousMassFlow, "mole/sec");
-      operations.TPflash();
+      operations.TPflashSoreideWhitson();
       aqueous = (PhaseSoreideWhitson) system.getPhase(PhaseType.AQUEOUS);
     }
     assertEquals(2, system.getNumberOfPhases());
@@ -353,7 +353,7 @@ public class SoreideWhitsonSystemTest {
     system.init(1);
 
     ThermodynamicOperations operations = new ThermodynamicOperations(system);
-    operations.TPflash();
+    operations.TPflashSoreideWhitson();
     return system.getPhase(PhaseType.AQUEOUS).getComponent("CO2").getx();
   }
 }

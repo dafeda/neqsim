@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Compiles and executes the exact PT phase-envelope example in the operations overview.
+ * Compiles and executes examples from the thermodynamic operations and fluid model guides.
  *
  * @author NeqSim Development Team
  * @version 1.0
@@ -41,8 +41,9 @@ class ThermodynamicOperationsReadmeDocumentationTest {
    */
   @Test
   void phaseEnvelopeExampleCompilesAndRunsFromGuide() throws Exception {
-    String source = markedExampleSource();
+    String source = markedExampleSource(GUIDE, MARKER);
 
+    assertTrue(source.contains("public final class PhaseEnvelopeExample"));
     assertFalse(source.contains("System.out"));
     assertFalse(source.contains("System.err"));
     assertTrue(source.contains("operations.calcPTphaseEnvelope();"));
@@ -62,20 +63,42 @@ class ThermodynamicOperationsReadmeDocumentationTest {
   }
 
   /**
+   * Compiles the published brine example and verifies that it reaches an aqueous equilibrium with dissolved salt.
+   *
+   * @throws Exception if the source cannot be compiled or executed
+   */
+  @Test
+  void soreideWhitsonExampleCompilesAndProducesAqueousSalinity() throws Exception {
+    Path guide = Paths.get("docs", "thermo", "SoreideWhitsonModel.md");
+    String fragment = markedExampleSource(guide, "### Java Example: Basic Usage");
+    String className = "SoreideWhitsonBrineExample";
+    String source = "import neqsim.thermo.system.SystemSoreideWhitson;\n"
+        + "import neqsim.thermodynamicoperations.ThermodynamicOperations;\n" + "public final class " + className
+        + " { public static double run() {\n" + fragment.replaceAll("(?m)^import .*;\\r?\\n", "") + "\n"
+        + "return ((neqsim.thermo.phase.PhaseSoreideWhitson) fluid.getPhase(\"aqueous\")).getSalinityConcentration();\n"
+        + "} }";
+    try (URLClassLoader loader = compile(className, source)) {
+      double salinity = (Double) loader.loadClass(className).getMethod("run").invoke(null);
+      assertTrue(Double.isFinite(salinity) && salinity > 0.0, "aqueous salinity must be finite and positive");
+    }
+  }
+
+  /**
    * Extracts the uniquely marked Java fence.
    *
+   * @param guide Markdown guide containing the example
+   * @param marker unique heading or comment preceding the fence
    * @return exact published Java source
    * @throws Exception if the guide cannot be read
    */
-  private static String markedExampleSource() throws Exception {
-    String markdown = new String(Files.readAllBytes(GUIDE), StandardCharsets.UTF_8);
-    int markerPosition = markdown.indexOf(MARKER);
-    assertTrue(markerPosition >= 0, "Missing marker: " + MARKER);
-    assertEquals(markerPosition, markdown.lastIndexOf(MARKER), "Marker must be unique: " + MARKER);
+  private static String markedExampleSource(Path guide, String marker) throws Exception {
+    String markdown = new String(Files.readAllBytes(guide), StandardCharsets.UTF_8);
+    int markerPosition = markdown.indexOf(marker);
+    assertTrue(markerPosition >= 0, "Missing marker: " + marker);
+    assertEquals(markerPosition, markdown.lastIndexOf(marker), "Marker must be unique: " + marker);
 
     Matcher fence = JAVA_FENCE.matcher(markdown.substring(markerPosition));
-    assertTrue(fence.find(), "Missing Java fence after marker: " + MARKER);
-    assertTrue(fence.group(1).contains("public final class PhaseEnvelopeExample"));
+    assertTrue(fence.find(), "Missing Java fence after marker: " + marker);
     return fence.group(1);
   }
 

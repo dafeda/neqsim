@@ -33,7 +33,7 @@ public class SoreideWhitsonSystemThermoTest {
     testSystem.setMixingRule(11);
     testModel = new neqsim.thermo.ThermodynamicModelTest(testSystem);
     ThermodynamicOperations testOps = new ThermodynamicOperations(testSystem);
-    testOps.TPflash();
+    testOps.TPflashSoreideWhitson();
     testSystem.init(0);
     testSystem.init(3);
   }
@@ -53,7 +53,7 @@ public class SoreideWhitsonSystemThermoTest {
     assertEquals(-0.002884922, fucoef, 1e-6);
 
     ThermodynamicOperations testOps = new ThermodynamicOperations(testSystem);
-    testOps.TPflash();
+    testOps.TPflashSoreideWhitson();
     testSystem.initProperties();
     double molvol = testSystem.getMolarVolume();
 
@@ -240,7 +240,7 @@ public class SoreideWhitsonSystemThermoTest {
     testSystem.setMixingRule(11);
     NeqSimDataBase.setCreateTemporaryTables(false);
     try {
-      testOps.TPflash();
+      testOps.TPflashSoreideWhitson();
     } catch (Exception ex) {
       logger.error(ex.getMessage(), ex);
     }

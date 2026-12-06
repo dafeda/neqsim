@@ -37,7 +37,7 @@ public class SystemSAFTVRMieTest {
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     try {
-      ops.TPflash();
+      ops.TPflashSAFT();
     } catch (Exception e) {
       logger.info("TPflash issue: " + e.getMessage());
     }
@@ -59,7 +59,7 @@ public class SystemSAFTVRMieTest {
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     try {
-      ops.TPflash();
+      ops.TPflashSAFT();
       fluid.initProperties();
     } catch (Exception e) {
       logger.info("Binary flash issue: " + e.getMessage());
@@ -99,7 +99,7 @@ public class SystemSAFTVRMieTest {
 
       ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
       try {
-        ops.TPflash();
+        ops.TPflashSAFT();
         fluid.initProperties();
       } catch (Exception e) {
         logger.info("Flash failed at " + pressures[i] + " bar: " + e.getMessage());
@@ -166,7 +166,7 @@ public class SystemSAFTVRMieTest {
 
       ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
       try {
-        ops.TPflash();
+        ops.TPflashSAFT();
         fluid.initProperties();
       } catch (Exception e) {
         continue;
@@ -191,7 +191,7 @@ public class SystemSAFTVRMieTest {
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     try {
-      ops.TPflash();
+      ops.TPflashSAFT();
       fluid.initProperties();
     } catch (Exception e) {
       logger.info("Ethane flash failed: " + e.getMessage());
@@ -223,7 +223,7 @@ public class SystemSAFTVRMieTest {
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     try {
-      ops.TPflash();
+      ops.TPflashSAFT();
       fluid.initProperties();
     } catch (Exception e) {
       logger.info("VLE flash failed: " + e.getMessage());
@@ -469,7 +469,7 @@ public class SystemSAFTVRMieTest {
       sys.setMixingRule("classic");
       ThermodynamicOperations ops = new ThermodynamicOperations(sys);
       try {
-        ops.TPflash();
+        ops.TPflashSAFT();
         sys.initProperties();
         int nPhases = sys.getNumberOfPhases();
         logger.info(String.format("T=%.1fK P=50bar: %d phases", t, nPhases));
@@ -1389,7 +1389,7 @@ public class SystemSAFTVRMieTest {
       tf.setMixingRule("classic");
       ThermodynamicOperations ops2 = new ThermodynamicOperations(tf);
       try {
-        ops2.TPflash();
+        ops2.TPflashSAFT();
         tf.init(2);
         int nPh = tf.getNumberOfPhases();
         logger.printf(org.apache.logging.log4j.Level.INFO, "  P=%.2f bar: %d phases", P, nPh);
@@ -1797,7 +1797,7 @@ public class SystemSAFTVRMieTest {
 
       ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
       try {
-        ops.TPflash();
+        ops.TPflashSAFT();
         fluid.initProperties();
       } catch (Exception e) {
         logger.printf(org.apache.logging.log4j.Level.INFO, "%-8.1f %-8.3f FLASH FAILED: %s%n", P, z1, e.getMessage());
@@ -2098,7 +2098,7 @@ public class SystemSAFTVRMieTest {
     fluid.init(0);
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    ops.TPflash();
+    ops.TPflashSAFT();
     fluid.initProperties();
 
     int nPhases = fluid.getNumberOfPhases();
@@ -2163,7 +2163,7 @@ public class SystemSAFTVRMieTest {
       fluid.init(0);
 
       ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-      ops.TPflash();
+      ops.TPflashSAFT();
       fluid.initProperties();
 
       int nPhases = fluid.getNumberOfPhases();
@@ -2233,7 +2233,7 @@ public class SystemSAFTVRMieTest {
     fluid.init(0);
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    ops.TPflash();
+    ops.TPflashSAFT();
     fluid.initProperties();
 
     int nPhases = fluid.getNumberOfPhases();
@@ -2287,7 +2287,7 @@ public class SystemSAFTVRMieTest {
     fluid.init(0);
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    ops.TPflash();
+    ops.TPflashSAFT();
     fluid.initProperties();
 
     int nPhases = fluid.getNumberOfPhases();
@@ -2344,7 +2344,7 @@ public class SystemSAFTVRMieTest {
     fluid.init(0);
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    ops.TPflash();
+    ops.TPflashSAFT();
     fluid.initProperties();
 
     int nPhases = fluid.getNumberOfPhases();
@@ -2403,7 +2403,7 @@ public class SystemSAFTVRMieTest {
     fluid.init(0);
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    ops.TPflash();
+    ops.TPflashSAFT();
     fluid.initProperties();
 
     int nPhases = fluid.getNumberOfPhases();
@@ -2430,7 +2430,7 @@ public class SystemSAFTVRMieTest {
     fluid.init(0);
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
-    ops.TPflash();
+    ops.TPflashSAFT();
     fluid.initProperties();
 
     int nPhases = fluid.getNumberOfPhases();
@@ -2612,7 +2612,7 @@ public class SystemSAFTVRMieTest {
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     try {
-      ops.TPflash();
+      ops.TPflashSAFT();
       fluid.initProperties();
     } catch (Exception e) {
       logger.info("Water TP flash exception: " + e.getMessage());
@@ -2646,7 +2646,7 @@ public class SystemSAFTVRMieTest {
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     try {
-      ops.TPflash();
+      ops.TPflashSAFT();
     } catch (Exception e) {
       logger.info("Water flash exception: " + e.getMessage());
     }
@@ -2680,7 +2680,7 @@ public class SystemSAFTVRMieTest {
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     try {
-      ops.TPflash();
+      ops.TPflashSAFT();
       fluid.initProperties();
     } catch (Exception e) {
       fail("Methane flash should work: " + e.getMessage());
@@ -2713,7 +2713,7 @@ public class SystemSAFTVRMieTest {
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     try {
-      ops.TPflash();
+      ops.TPflashSAFT();
       fluid.initProperties();
     } catch (Exception e) {
       logger.info("Water/methane flash: " + e.getMessage());
@@ -2745,7 +2745,7 @@ public class SystemSAFTVRMieTest {
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     try {
-      ops.TPflash();
+      ops.TPflashSAFT();
     } catch (Exception e) {
       logger.info("Flash exception: " + e.getMessage());
     }
@@ -2849,7 +2849,7 @@ public class SystemSAFTVRMieTest {
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     try {
-      ops.TPflash();
+      ops.TPflashSAFT();
     } catch (Exception e) {
       logger.info("TPflash failed: " + e.getMessage());
       return;
@@ -2948,7 +2948,7 @@ public class SystemSAFTVRMieTest {
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     try {
-      ops.TPflash();
+      ops.TPflashSAFT();
     } catch (Exception e) {
       logger.info("Flash exception: " + e.getMessage());
     }
@@ -3468,7 +3468,7 @@ public class SystemSAFTVRMieTest {
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     try {
-      ops.TPflash();
+      ops.TPflashSAFT();
     } catch (Exception e) {
       logger.info("Flash failed: " + e.getMessage());
       return;
@@ -3753,7 +3753,7 @@ public class SystemSAFTVRMieTest {
 
     ThermodynamicOperations ops = new ThermodynamicOperations(fluid);
     try {
-      ops.TPflash();
+      ops.TPflashSAFT();
     } catch (Exception e) {
       fail("TPflash failed for CH4+H2O at " + T + "K, " + P + " bar: " + e.getMessage());
     }

@@ -61,16 +61,26 @@ public final class StateFlashExample {
 }
 ```
 
+## Common flash specifications
+
 Common state flashes exposed by the facade include:
 
 | Method | Fixed variables | Typical use |
 | --- | --- | --- |
 | `TPflash()` | Temperature, pressure | Equilibrium state at specified conditions |
+| `TPflashSAFT()` | Temperature, pressure | Dedicated SAFT-VR Mie equilibrium |
+| `TPflashSoreideWhitson()` | Temperature, pressure | Søreide–Whitson equilibrium with aqueous salinity iteration |
+| `TPflashForModel()` | Temperature, pressure | Equilibrium for a fluid model supplied by the caller at runtime |
 | `PHflash(H)` | Pressure, total enthalpy | Throttling and heat-duty calculations |
 | `PSflash(S)` | Pressure, total entropy | Isentropic compression or expansion |
 | `PUflash(U)` | Pressure, total internal energy | Pressure-constrained energy balance |
 | `TVflash(V)` | Temperature, volume | Rigid-volume state calculation |
 | `VUflash(V, U)` | Volume, total internal energy | Closed-vessel dynamic update |
+
+Use `TPflashSAFT()` for `SystemSAFTVRMie` or `TPflashSoreideWhitson()` for
+`SystemSoreideWhitson` when the model is known. Use `TPflashForModel()` when
+accepting a fluid model at runtime. Existing no-argument `TPflash()` calls
+retain their solver selection and do not need to change.
 
 `TVfractionFlash(fraction)` constrains the volume fraction of the first,
 lightest phase. It is not a general molar vapour-fraction specification; inspect
