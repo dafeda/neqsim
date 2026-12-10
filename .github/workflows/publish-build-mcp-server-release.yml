@@ -36,6 +36,10 @@ jobs:
           java-version: '21'
           cache: 'maven'
 
+      # Package an inventory that matches this commit; the generator is stdlib-only.
+      - name: Regenerate engineering capability inventory for this commit
+        run: python3 devtools/build_engineering_coverage.py
+
       - name: Install NeqSim core to local Maven repo
         run: mvn -B install -DskipTests -Dmaven.javadoc.skip=true -ntp
 

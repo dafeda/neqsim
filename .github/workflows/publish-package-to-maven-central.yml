@@ -45,6 +45,9 @@ jobs:
         run: |
           rm -rf ~/.m2/repository/org/ejml
           echo "Cleaned EJML from Maven cache to ensure fresh download"
+      # Package an inventory that matches this commit; the generator is stdlib-only.
+      - name: Regenerate engineering capability inventory for this release
+        run: python3 devtools/build_engineering_coverage.py
       # --- Java 8 artifact ---
       - name: Publish package (Java 8)
         run: ./mvnw -f pomJava8.xml -P release --batch-mode clean deploy -DskipTests -Djacoco.skip=true -Drevision=${{ steps.release_version.outputs.version }} -ntp
