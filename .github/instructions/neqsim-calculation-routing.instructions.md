@@ -1,6 +1,6 @@
 ---
-description: "Use when running NeqSim calculations or resolving plugin-only Python, Java and toolkit setup."
-applyTo: "**"
+description: "Route a NeqSim calculation, or diagnose the Python, Java or Docker runtime needed to run it."
+applyTo: "**/step2_analysis/**/*.py,**/step2_analysis/**/*.ipynb"
 ---
 
 # Answering a NeqSim calculation request
@@ -11,8 +11,11 @@ A single property, flash, phase-envelope, sizing, PVT, or standards lookup is
 served by a curated `mcp_neqsim_*` tool when the NeqSim MCP server is available.
 Use it first: it needs no Python or terminal commands from the agent and returns
 a schema-checked result with provenance. The MCP server itself needs Java.
-Write Python or Java only when the task
-needs loops, plotting, a notebook, a report, or state inspected between steps.
+Check `getSchema` and `validateInput` before invoking the tool. If there is no
+curated match, use `runCapability` to search, inspect the exact API, and invoke
+an allowed route. Check the returned warnings, convergence and limitations.
+Write Python or Java only when the task needs loops, plotting, a notebook, a report,
+or state inspected between steps, or when MCP cannot perform the calculation.
 
 ```text
 Calculate methane density at 20 C and 20 bara
@@ -115,6 +118,10 @@ If the CLI is not on PATH, use the selected Python interpreter with
 The command prints the resolved Docker executable path; use it for subsequent
 Docker commands if `docker` itself is not on PATH.
 
+FluidMagic is internal and is not on PyPI. Live work requires approved GitHub SSO
+access to `equinor/FluidMagic` and an existing installation from `FluidMagic/fluidmagic`.
+If the runtime is unavailable, report it and use the offline hand-off.
+
 Do not install Docker, elevate privileges, accept licence/first-run prompts,
 switch Docker contexts/container modes, restart/stop Docker, or alter WSL or
 host configuration automatically. Report missing installations, denied access,
@@ -133,6 +140,7 @@ folder must be created before the CLI is reachable, name it `YYYY-MM-DD_<slug>` 
 `neqsim new-task "<title>" --slug <that folder name>` to scaffold it in place.
 PowerShell constrained-language hosts reject some inline scripts, so call the CLI directly
 instead of wrapping it in `$host.SetShouldExit(...)` style one-liners.
+
 ## Repo paths in agents and skills, when only the plugin is installed
 
 Agents and skills cite repository paths. Without a NeqSim checkout (agent plugin

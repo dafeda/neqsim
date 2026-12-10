@@ -15,6 +15,22 @@ section only. Domain detail lives in the skills under `.github/skills/`.
 Read `CONTEXT.md` for a 60-second overview of the codebase (repo map, build
 commands, code patterns).
 
+### Quiet tools and authentication
+
+Run child processes without opening windows. On Windows use `creationflags=CREATE_NO_WINDOW`;
+toolkit entry points install `quiet_subprocess.install()`. Declare dependencies in the
+skill's `pyproject.toml` for background installation by the plugin. Never install packages
+on demand inside an engineering run.
+
+Use one login per session. Enterprise tools get tokens silently from `enterprise-sso-auth`
+(cache, broker, allow-listed `az account get-access-token`); do not run or suggest `az login`,
+open a browser, or construct interactive/default SDK credentials such as
+`InteractiveBrowserCredential` or `ots_sdk.TimeseriesAPI()` without `azure_credential`.
+Use the selected interpreter to run `-m enterprise_sso_auth preflight --services <needed>` once.
+If preflight requires login, ask the user to run the single command it prints. The owning
+agents/skills repos document exceptions (`# quiet-ok:` / `# interactive-ok:` with reasons)
+and test them with `test_quiet_processes.py` and `test_no_implicit_interactive_login.py`.
+
 ### Critical Constraint: Docker Required for Linux-Only Tools on Windows
 
 Some skills wrap external engines that have **no native Windows build** and are
@@ -71,7 +87,7 @@ hooks being installed:
   applied to `src/main/java` and `src/test/java`.
 - CI runs `./mvnw spotless:check` and **fails the build on any unformatted file**.
 - NEVER bypass the gate with `git commit --no-verify`.
-- Run `spotless:apply`, then `git add` the reformatted files, then commit.
+- After `spotless:apply`, stage explicit paths or hunks only when asked to stage or commit.
 
 ### MCP-First Calculation Policy (when an MCP server is available)
 
@@ -84,7 +100,7 @@ matches, try the generic `runCapability` route (`search` -> `inspectApi` ->
 invoke) before writing code. Only fall back to the Python API (`import
 neqsim`) or Java in a checkout when MCP genuinely cannot do the job
 (`runCapability` reports `inspect-only`, or the task needs loops, plotting,
-state, notebooks, or reports), or when the task lives inside `/solve-task`
+  state, notebooks, or reports), or when the task lives inside `/solve-task`
 (task folders, validators, report generation are Python-only). If NeqSim
 itself lacks the capability, implement it in Java with tests rather than
 working around the gap in Python. See the `neqsim-api-patterns` skill §
@@ -124,6 +140,11 @@ mvnw.cmd install                          # Windows
 ./mvnw spotless:check                     # verify formatting (CI gate)
 ./mvnw checkstyle:check spotbugs:check pmd:check  # static analysis
 ```
+
+When explicitly asked to package NeqSim and update an installed Python wrapper,
+run `./mvnw package -DskipTests` (`.\mvnw.cmd` on Windows), then copy the built
+`target/neqsim-<version>.jar` into the selected interpreter's `site-packages/neqsim/lib/`
+directory. The JAR belongs directly under `lib/`, not its `java11/` subfolder.
 
 ### Python Environment Reuse
 
@@ -713,6 +734,38 @@ The report generator auto-reads this file to populate Results and Validation sec
 - **benchmark_validation**: Benchmark tests rendered as a table with PASS/FAIL color coding and detail columns
 
 ### Code Patterns
+
+#### Physics and API rules
+
+- **Numerics:** use primitive arrays at public numerical boundaries and EJML or
+  `LinearAlgebraOperations` for calculations. Do not restore JAMA or a reference backend.
+  Former matrix-specific hooks/accessors use EJML `SimpleMatrix`. Preserve dimensions,
+  orientation, ownership and subclass dispatch. EJML LU can accept singular input;
+  reject non-finite solutions. For pure-component phase envelopes, check the EOS pressure
+  equation for both volume roots in addition to fugacity equilibrium. A spinodal-stalled
+  volume is not a saturation root.
+- **Fluid setup:** set the mixing rule (numeric for CPA) and use `createDatabase(true)` for
+  new components. Default temperature and pressure units are K and bara. Clone fluids
+  before branching. See `neqsim-thermodynamic-initialization` for exact initialization rules.
+- **Properties:** initialize only what you need, once, on the current state. After a flash,
+  `initProperties()` initializes transport properties; `init(3)` alone does not. Use
+  `initPhysicalProperties("density"|"viscosity"|"conductivity")` for one physical property,
+  and `init(2)` or higher, `initThermoProperties()` or `initProperties()` before reading
+  enthalpy, entropy, Cp or Cv. See [CODE_HEALTH.md](CODE_HEALTH.md) for the corresponding
+  static checks, including stale reads and shared mutation.
+- **Phase envelopes:** classify the branches physically (the dew branch contains the
+  cricondentherm). Do not infer identity from labels or trace order. See `neqsim-phase-envelope`.
+- **Process topology:** use one `ProcessSystem` per area and `plant.add("area", ps)` on the
+  enclosing `ProcessModel`. Do not add a `ProcessModel` or `ProcessModule` to a `ProcessSystem`.
+  Prefer `makeRecycles()` or `setAutoRecycles(true)` to hand-written tears. Leave
+  `runUntilConverged(n)` to tune tolerances.
+- **Equipment:** set separator/vessel geometry and internals through `SeparatorMechanicalDesign`.
+  New equipment extends `ProcessEquipmentBaseClass` and implements `validateSetup()` with
+  remediation hints. Add `runTransient` to the existing unit; preserve stream, tag, DEXPI
+  identity, rollback behavior and steady defaults. See `neqsim-dynamic-simulation`.
+- **Optimization:** use the cached `process.getAutomation()` facade and its string addresses,
+  safe variable accessors, `evaluate(...)` (gate on `feasible`), `getUtilizationSnapshot()`
+  and `newOptimizer()`. See `neqsim-agentic-process-optimization`.
 
 #### Create a fluid
 
@@ -2314,7 +2367,7 @@ not the document root: run `neqsim fetch-docs <task_dir>` (automatic in
 8b. **Report files are named after the report title.** Set `study.title` in `study_config.yaml` (or pass `--title`) before generating: a study titled "Hydrate margin for the export line" ships `step3_report/Hydrate_margin_for_the_export_line.docx` + `.html`, so the deliverable is identifiable outside its task folder. Files written under an earlier title are deleted on regeneration — never leave a superseded `Report.docx` beside the current one.
 8c. **Report language is English unless configured.** Set `report.language` in `study_config.yaml` (`en` default, `nb`/`no` for Norwegian, any ISO code); `--language CODE` / `NEQSIM_REPORT_LANGUAGE` override it for one run. It translates the generator's headings, cover labels, and caption prefixes and sets the document language for Word spell-check — write `results.json` and `task_spec.md` in the same language. The scientific paper stays English.
 9. **Work record (generated with every report):** `generate_report.py` / `neqsim report` also writes `step3_report/WORK_RECORD.md` — what was done, how, which data and scripts were used, and where every file lives. Fill its `background`, `method`, and `limitations` narrative blocks by hand (preserved on regeneration); verify with `neqsim work-record <task> --check`.
-10. **Improve the tooling (MANDATORY, every task):** a task is also a test of NeqSim, the agents and the skills. If solving it needed a workaround, a rediscovery, or more than one trial-and-error loop that a NeqSim class / agent / skill should have handled, fix it as part of this task — Java + JUnit + `spotless:apply` + PR for a NeqSim gap, a `SKILL.md` / `*.agent.md` edit for a tooling gap, and a recorded composition pattern for a new useful multi-agent pipeline. **Commit and push each fix to the repo that owns it** (neqsim / community-skills / community-agents / enterprise-skills / enterprise-agents) — one branch and PR per repo; an unpushed fix is lost. Never commit task output or company data to a code repo. Log every change in `step1_scope_and_research/neqsim_improvements.md` **and** in `results.json` `improvements`; state explicitly when nothing needed changing. Never ask permission for this step.
+10. **Improve the tooling (MANDATORY, every task):** fix gaps in the owning repo and record each fix in `step1_scope_and_research/neqsim_improvements.md` and `results.json` `improvements`, or state that nothing needed changing. Use Java, JUnit and `spotless:apply` for core gaps and the owning skill or agent for workflow gaps. Commit, push, file issues or open PRs only with authorization. Never commit task output or company data to a code repo.
 11. **After completing:** Add entry to `docs/development/TASK_LOG.md`
 
 #### Task Log Entry Format
