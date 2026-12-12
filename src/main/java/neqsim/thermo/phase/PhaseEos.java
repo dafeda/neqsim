@@ -357,7 +357,7 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
     double c1 = A + f * B * B - e * B - e * B * B;
     double c0 = -f * B * B * (1.0 + B) - A * B;
 
-    double[] roots = solveCubic(c2, c1, c0);
+    double[] roots = solveMonicCubic(c2, c1, c0);
     double z = Double.NaN;
     for (double r : roots) {
       if (Double.isFinite(r) && r > Math.max(0.0, B)) {
@@ -381,14 +381,14 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
   }
 
   /**
-   * Solves {@code z^3 + c2*z^2 + c1*z + c0 = 0} for real roots.
+   * Finds the real roots of the monic cubic {@code x^3 + c2*x^2 + c1*x + c0 = 0}.
    *
    * <p>
    * Computes the first root using Cardano's real cube-root formula or, when the square-root radicand is negative,
    * Viète's trigonometric formula for the largest real root. A clearly positive radicand identifies a sole real root,
    * which is checked against the unshifted polynomial before returning. See R. W. D. Nickalls,
    * <a href="https://www.nickalls.org/dick/papers/maths/cubic1993.pdf">A new approach to solving the cubic: Cardan's
-   * solution revealed</a> (1993), equations (2) through (5), with {@code x_N = -c2/3}, {@code y_N = q} and
+   * solution revealed</a> (1993), equations (2) through (5), with {@code x_N = -c2/3}, {@code y_N = yN} and
    * {@code delta^2 = -p/3}.
    *
    * <p>
@@ -403,32 +403,43 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
    * <a href="https://people.eecs.berkeley.edu/~wkahan/Math128/Cubic.pdf#page=6">To Solve a Real Cubic Equation</a>
    * (1986), p. 6, sections 3 and 4 (procedure QDRTC).
    *
-   * @param c2 coefficient for z^2
-   * @param c1 coefficient for z
+   * @param c2 coefficient for x^2
+   * @param c1 coefficient for x
    * @param c0 constant term
    * @return array containing real roots (non-real roots returned as NaN)
    */
-  static double[] solveCubic(double c2, double c1, double c0) {
-    // Substitute z = t - c2/3 to remove the squared term and get t^3 + p*t + q = 0.
-    // For a = 1, Nickalls' equation (2) gives p = -3*delta^2 (PDF p. 2) and q = y_N (footnote 10).
+  static double[] solveMonicCubic(double c2, double c1, double c0) {
+    // Nickalls (1993) writes f(x) = a*x^3 + b*x^2 + c*x + d.
+    // Here a = 1, b = c2, c = c1, and d = c0.
+    // Substitute x = z + x_N, where x_N = -b/(3*a) = -c2/3.
+    // Page 2 defines delta^2 = (b^2 - 3*a*c)/(9*a^2).
+    // Equation (2) on p. 3 gives g(z) = a*z^3 - 3*a*delta^2*z + y_N = 0.
+    // With a = 1, the linear coefficient is p = -3*delta^2 = (3*c1 - c2^2)/3
+    // and the constant term is yN = y_N = f(x_N) (footnote 10).
     double p = (3.0 * c1 - c2 * c2) / 3.0;
-    double q = (2.0 * c2 * c2 * c2 - 9.0 * c2 * c1 + 27.0 * c0) / 27.0;
-    double qSquaredTerm = q * q / 4.0;
+    double yN = (2.0 * c2 * c2 * c2 - 9.0 * c2 * c1 + 27.0 * c0) / 27.0;
+
+    // For a = 1, equation (3) on p. 4 gives the term sqrt(y_N^2 - h^2)/2.
+    // Moving 1/2 inside the square root gives the radicand (y_N^2 - h^2)/4.
+    // Since h^2 = 4*delta^6 and p = -3*delta^2, -h^2/4 = p^3/27.
+    double yNSquaredTerm = yN * yN / 4.0;
     double pCubedTerm = p * p * p / 27.0;
-    // This is the value under Cardano's square root. In exact arithmetic, positive means
-    // one real root, negative means three distinct real roots, and zero means a repeated root.
-    double disc = qSquaredTerm + pCubedTerm;
+    // In exact arithmetic, yNSquaredTerm = y_N^2/4 and pCubedTerm = -h^2/4,
+    // so their sum is (y_N^2 - h^2)/4. It has the same sign as the geometric
+    // discriminant in Nickalls (1993, pp. 4-5): positive means one real root,
+    // negative means three distinct real roots, and zero means a repeated root.
+    double disc = yNSquaredTerm + pCubedTerm;
     double[] roots = {Double.NaN, Double.NaN, Double.NaN};
 
     // Cardano's square root is real when disc is zero or positive (Nickalls, equation 3).
     if (disc >= 0.0) {
       double sqrtDisc = Math.sqrt(disc);
-      double u = Math.cbrt(-q / 2.0 + sqrtDisc);
-      double v = Math.cbrt(-q / 2.0 - sqrtDisc);
+      double u = Math.cbrt(-yN / 2.0 + sqrtDisc);
+      double v = Math.cbrt(-yN / 2.0 - sqrtDisc);
       roots[0] = u + v - c2 / 3.0;
       // Roundoff can make disc slightly positive when the terms should cancel at a repeated root.
       // Require disc to exceed the roundoff allowance before skipping the search for more real roots.
-      if (disc > CUBIC_ROUNDOFF * Math.max(qSquaredTerm, Math.abs(pCubedTerm))) {
+      if (disc > CUBIC_ROUNDOFF * Math.max(yNSquaredTerm, Math.abs(pCubedTerm))) {
         if (c0 == 0.0) {
           roots[0] = 0.0;
           return roots;
@@ -450,7 +461,7 @@ public abstract class PhaseEos extends Phase implements PhaseEosInterface {
       // A negative disc would need a complex square root. Use the cosine formula instead
       // (Nickalls, equations 4 and 5).
       double r = Math.sqrt(-pCubedTerm);
-      double acosArg = -q / (2.0 * r);
+      double acosArg = -yN / (2.0 * r);
       // Clamp to [-1, 1] to guard against floating-point overshoot near disc=0
       acosArg = Math.max(-1.0, Math.min(1.0, acosArg));
       double phi = Math.acos(acosArg);
