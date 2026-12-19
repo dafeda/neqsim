@@ -1,5 +1,6 @@
 package neqsim.process.logic.condition;
 
+import java.util.Locale;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import neqsim.process.equipment.ProcessEquipmentInterface;
 import neqsim.process.equipment.separator.Separator;
@@ -11,6 +12,7 @@ import neqsim.process.logic.LogicCondition;
  * <p>
  * The measured value is {@link Separator#getLiquidLevel()}, expressed as a dimensionless fraction from zero to one.
  * Supported comparison operators are {@code >}, {@code >=}, {@code <}, {@code <=}, {@code ==}, and {@code !=}.
+ * Diagnostic fractions are formatted with a decimal point in every locale.
  * </p>
  *
  * @author ESOL
@@ -86,7 +88,7 @@ public final class SeparatorLevelCondition implements LogicCondition {
   /** {@inheritDoc} */
   @Override
   public String getDescription() {
-    return String.format("Separator liquid level %s %.3f fraction", operator, setpoint);
+    return String.format(Locale.ROOT, "Separator liquid level %s %.3f fraction", operator, setpoint);
   }
 
   /**
@@ -103,13 +105,13 @@ public final class SeparatorLevelCondition implements LogicCondition {
   /** {@inheritDoc} */
   @Override
   public String getCurrentValue() {
-    return String.format("%.3f fraction", separator.getLiquidLevel());
+    return String.format(Locale.ROOT, "%.3f fraction", separator.getLiquidLevel());
   }
 
   /** {@inheritDoc} */
   @Override
   public String getExpectedValue() {
-    return String.format("%s %.3f fraction", operator, setpoint);
+    return String.format(Locale.ROOT, "%s %.3f fraction", operator, setpoint);
   }
 
   private static boolean isSupportedOperator(String value) {

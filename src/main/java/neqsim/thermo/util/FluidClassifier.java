@@ -1,5 +1,6 @@
 package neqsim.thermo.util;
 
+import java.util.Locale;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.thermo.system.SystemInterface;
@@ -318,7 +319,7 @@ public final class FluidClassifier {
   }
 
   /**
-   * Generate a fluid classification report.
+   * Generates a fluid classification report with locale-independent decimal formatting.
    *
    * @param fluid the fluid system to analyze
    * @return formatted classification report
@@ -334,7 +335,7 @@ public final class FluidClassifier {
     // Composition analysis
     double c7Plus = calculateC7PlusContent(fluid);
     sb.append("Composition Analysis:\n");
-    sb.append(String.format("  C7+ Content: %.2f mol%%\n", c7Plus));
+    sb.append(String.format(Locale.ROOT, "  C7+ Content: %.2f mol%%\n", c7Plus));
 
     // Classification
     ReservoirFluidType type = classify(fluid);
@@ -346,7 +347,7 @@ public final class FluidClassifier {
     // API gravity estimate
     double api = estimateAPIGravity(fluid);
     if (!Double.isNaN(api)) {
-      sb.append(String.format("\n  Estimated API Gravity: %.1f°\n", api));
+      sb.append(String.format(Locale.ROOT, "\n  Estimated API Gravity: %.1f°\n", api));
     }
 
     // Recommendations

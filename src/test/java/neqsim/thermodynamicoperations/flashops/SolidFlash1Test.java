@@ -270,6 +270,36 @@ public class SolidFlash1Test extends neqsim.NeqSimTest {
     assertFalse(source.doSolidPhaseCheck());
   }
 
+  /**
+   * Checks gas/solid closure when rounding can change whether the oil phase is deactivated by the beta solve.
+   *
+   * @param temperatureOffset offset in representable temperature steps from the release regression point
+   */
+  @ParameterizedTest
+  @ValueSource(ints = {-1, 0, 1})
+  void binaryGasSolidEquilibriumClosesWhenOilDisappears(int temperatureOffset) {
+    SystemInterface source = new SystemSrkEos(300.0, 60.0);
+    source.addComponent("methane", 0.5);
+    source.addComponent("CO2", 0.5);
+    source.setMixingRule("classic");
+    SystemInterface fluid = source.clone();
+    double temperature = 142.42144287109377;
+    fluid.setTemperature(temperature + temperatureOffset * Math.ulp(temperature));
+    fluid.setPressure(2.5);
+    fluid.setMultiPhaseCheck(true);
+    fluid.setSolidPhaseCheck("CO2");
+
+    new ThermodynamicOperations(fluid).TPSolidflash();
+
+    assertEquals(2, fluid.getNumberOfPhases());
+    assertTrue(fluid.hasPhaseType(PhaseType.GAS));
+    assertTrue(fluid.hasPhaseType(PhaseType.SOLID));
+    assertConserved(fluid);
+    double gasFugacity = fluid.getPhase(PhaseType.GAS).getFugacity("CO2");
+    double solidFugacity = fluid.getPhase(PhaseType.SOLID).getFugacity("CO2");
+    assertEquals(0.0, Math.log(gasFugacity / solidFugacity), 1.0e-10);
+  }
+
   private SystemInterface sulfurWithTraceTbp() {
     SystemInterface fluid = new SystemSrkCPAstatoil(308.15, 1.7);
     fluid.addComponent("methane", 10.0);

@@ -27,6 +27,7 @@ public class SolidFlash1 extends TPflash {
   /** Logger object for class. */
   static Logger logger = LogManager.getLogger(SolidFlash1.class);
   private static final LinearAlgebraOperations ALGEBRA = new EjmlLinearAlgebra();
+  private static final double BINARY_SPLIT_TOLERANCE = 1.0e-8;
   private static final double SINGLE_FLUID_FUGACITY_TOLERANCE = 1.0e-10;
   private static final int SINGLE_FLUID_BRACKET_SAMPLES = 128;
 
@@ -451,6 +452,9 @@ public class SolidFlash1 extends TPflash {
     } while (Math.abs((beta - oldBeta) / beta) > 1e-6 && iter < 20);
 
     boolean retainedCarrierPhase = retainCarrierPhaseIfAllDeactivated();
+    if (!retainedCarrierPhase && recoverUnbalancedBinarySplit()) {
+      return;
+    }
     for (int i = system.getNumberOfPhases() - solidsNumber - 1; i >= 0; i--) {
       if (FluidPhaseActiveDescriptors[i] == 0) {
         int removedPhaseIndex = system.getPhaseIndex(i);
@@ -463,6 +467,83 @@ public class SolidFlash1 extends TPflash {
       solveSingleFluidPhase();
     }
     system.init(1);
+  }
+
+  /**
+   * Retries an unbalanced binary gas/oil/solid split as one fluid carrier and one solid.
+   *
+   * <p>
+   * With only one non-solid component, its contribution to the two-carrier beta Hessian has rank one. The solid
+   * fraction can stop changing before the fluid phases close, including when a carrier has just been deactivated. Try
+   * the larger carrier on a copy and accept it only if it conserves both components and is stable on its own fluid
+   * composition. This also preserves genuine three-phase equilibria.
+   * </p>
+   *
+   * @return true if the verified one-fluid equilibrium replaced the trial split
+   * @throws IllegalStateException if the verified solution cannot be restored on the caller's system
+   */
+  private boolean recoverUnbalancedBinarySplit() {
+    if (system.getNumberOfComponents() != 2 || system.getNumberOfPhases() != 3 || system.isChemicalSystem()
+        || system.isForcePhaseTypes() || !system.allowPhaseShift() || !system.hasPhaseType(PhaseType.GAS)
+        || !system.hasPhaseType(PhaseType.OIL)
+        || Math.abs(system.getBeta(0) + system.getBeta(1) + system.getBeta(2) - 1.0) <= BINARY_SPLIT_TOLERANCE) {
+      return false;
+    }
+
+    int discardedPhase = system.getBeta(0) < system.getBeta(1) ? 0 : 1;
+    SystemInterface trial = system.clone();
+    trial.removePhaseKeepTotalComposition(discardedPhase);
+    SolidFlash1 retry = new SolidFlash1(trial);
+    retry.solidIndex = solidIndex;
+    try {
+      retry.solveSingleFluidPhase();
+      if (!closesBinaryInventory(trial)) {
+        return false;
+      }
+      PhaseInterface retained = trial.getPhase(0);
+      SystemInterface carrier = trial.phaseToSystem(0);
+      carrier.setSolidPhaseCheck(false);
+      carrier.setMultiPhaseCheck(true);
+      carrier.checkStability(true);
+      new ThermodynamicOperations(carrier).TPflash(false);
+      if (carrier.getNumberOfPhases() != 1 || !isBalancedEquilibriumCandidate(carrier)
+          || carrier.getPhase(0).getType() != retained.getType()
+          || !(Math.abs(carrier.getPhase(0).getZ() - retained.getZ()) <= BINARY_SPLIT_TOLERANCE)) {
+        return false;
+      }
+    } catch (RuntimeException ex) {
+      logger.debug("Could not verify a single carrier for the binary solid flash", ex);
+      return false;
+    }
+
+    PhaseInterface retained = trial.getPhase(0);
+    PhaseType root = retained.getType() == PhaseType.GAS ? PhaseType.GAS : PhaseType.LIQUID;
+    system.removePhaseKeepTotalComposition(discardedPhase);
+    double residual = setSingleFluidState(retained.getComponent(solidIndex).getx(),
+        retained.getComponent(solidIndex).getz(), root);
+    if (!(Math.abs(residual) <= SINGLE_FLUID_FUGACITY_TOLERANCE)) {
+      throw new IllegalStateException("Verified binary solid equilibrium did not retain its fugacity closure");
+    }
+    return true;
+  }
+
+  /**
+   * Checks the component amounts of a one-carrier binary trial against the original feed.
+   *
+   * @param trial initialized one-fluid and one-solid trial
+   * @return true if both component inventories are conserved
+   */
+  private boolean closesBinaryInventory(SystemInterface trial) {
+    for (int component = 0; component < system.getNumberOfComponents(); component++) {
+      double feedMoles = system.getComponent(component).getNumberOfmoles();
+      double phaseMoles = trial.getPhase(0).getComponent(component).getNumberOfMolesInPhase()
+          + trial.getPhase(1).getComponent(component).getNumberOfMolesInPhase();
+      double tolerance = Math.max(1.0e-14 * system.getTotalNumberOfMoles(), BINARY_SPLIT_TOLERANCE * feedMoles);
+      if (!(Math.abs(phaseMoles - feedMoles) <= tolerance)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

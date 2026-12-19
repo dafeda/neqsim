@@ -41,7 +41,23 @@ public class LiquidPhysicalProperties extends PhysicalProperties {
    */
   public LiquidPhysicalProperties(PhaseInterface phase, int binaryDiffusionCoefficientMethod,
       int multicomponentDiffusionMethod) {
+    this(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod, true);
+  }
+
+  /**
+   * Constructs liquid properties, allowing subclasses that supply every calculator to skip the defaults.
+   *
+   * @param phase the owning phase
+   * @param binaryDiffusionCoefficientMethod the binary diffusion method
+   * @param multicomponentDiffusionMethod the multicomponent diffusion method
+   * @param installDefaultCalculators whether to create the default liquid property calculators
+   */
+  LiquidPhysicalProperties(PhaseInterface phase, int binaryDiffusionCoefficientMethod,
+      int multicomponentDiffusionMethod, boolean installDefaultCalculators) {
     super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod);
+    if (!installDefaultCalculators) {
+      return;
+    }
     if (phase instanceof PhaseSpanWagnerEos) {
       conductivityCalc = new CO2ConductivityMethod(this);
       viscosityCalc = new CO2ViscosityMethod(this);

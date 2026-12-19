@@ -31,7 +31,7 @@ public class GlycolPhysicalProperties extends LiquidPhysicalProperties {
    */
   public GlycolPhysicalProperties(PhaseInterface phase, int binaryDiffusionCoefficientMethod,
       int multicomponentDiffusionMethod) {
-    super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod);
+    super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod, false);
     conductivityCalc = new FilippovConductivityMethod(this);
     viscosityCalc = new Viscosity(this);
     diffusivityCalc = new SiddiqiLucasMethod(this);

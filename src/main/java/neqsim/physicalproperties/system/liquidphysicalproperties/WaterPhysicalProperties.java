@@ -31,7 +31,7 @@ public class WaterPhysicalProperties extends LiquidPhysicalProperties {
    */
   public WaterPhysicalProperties(PhaseInterface phase, int binaryDiffusionCoefficientMethod,
       int multicomponentDiffusionMethod) {
-    super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod);
+    super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod, false);
     conductivityCalc = new Conductivity(this);
     viscosityCalc = new Water(this, true);
     diffusivityCalc = new SiddiqiLucasMethod(this);

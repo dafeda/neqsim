@@ -15,10 +15,11 @@ import neqsim.process.processmodel.diagram.ProfessionalPidSymbolLibrary.Family;
  */
 final class GraphvizPfdSymbols {
   // Match only our marked node's first ellipse and code. Keep the title, external label and edge geometry intact.
+  // Graphviz may emit xml:space before the external label's text-anchor attribute.
   private static final Pattern SYMBOL = Pattern.compile("(<g [^>]*class=\"node pfd_([A-Z_]+)\"[^>]*>\\s*"
       + "<title>[^<]*</title>\\s*)<ellipse [^>]*cx=\"([-0-9.]+)\" cy=\"([-0-9.]+)\""
       + " rx=\"([0-9.]+)\" ry=\"([0-9.]+)\"\\s*/>\\s*<text [^>]*>[A-Z]+</text>"
-      + "(\\s*<text text-anchor=\"middle\" x=\")[-0-9.]+\" y=\"[-0-9.]+\"");
+      + "(\\s*<text\\b[^>]*?\\stext-anchor=\"middle\" x=\")[-0-9.]+\" y=\"[-0-9.]+\"");
 
   /** Prevents construction. */
   private GraphvizPfdSymbols() {

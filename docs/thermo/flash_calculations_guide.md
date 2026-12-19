@@ -1481,6 +1481,13 @@ complete removal of precipitated solid. If neither pinned cubic root supplies a 
 fugacity bracket, the flash throws instead of returning a component-deficient or
 fugacity-unclosed state.
 
+If the binary gas/oil/solid iteration ends with phase mole fractions that do
+not sum to one, `SolidFlash1` can retry with the larger fluid phase as the sole
+carrier. The retry uses the same pinned-root solid fugacity solve, must conserve
+both components, and must retain that carrier root in a fluid-only TP flash.
+The equimolar methane/CO2 regression near 142.421 K and 2.5 bara exercises this
+recovery across adjacent representable temperatures.
+
 The empirical `ComponentSolid` model excludes methane using a large fugacity
 coefficient (`1e30`). The returned coefficient and stored coefficient are identical,
 so selecting methane cannot introduce an artificial zero-fugacity solid or destroy
