@@ -45,8 +45,16 @@ public class ChemicalEquilibrium implements java.io.Serializable {
   /** Counter for consecutive non-improving iterations to detect stagnation. */
   private static final int STAGNATION_LIMIT = 10;
 
-  /** Relative conservation residual above which a single-phase Newton step restores the constraint manifold. */
+  /**
+   * Relative conservation residual above which a Newton step restores the constraint manifold during global startup.
+   */
   private static final double CONSERVATION_CORRECTION_TOLERANCE = 1e-8;
+
+  /**
+   * Step-error threshold below which the solver is in the local Newton basin and restores exact element/charge
+   * conservation on every step.
+   */
+  private static final double LOCAL_CONSERVATION_ERROR_THRESHOLD = 1e-2;
 
   /**
    * Iteration threshold to switch from simple to derivative-based iterations. First iterations use simple M_matrix
@@ -138,6 +146,9 @@ public class ChemicalEquilibrium implements java.io.Serializable {
   DMatrixRMaj chem_pot_matrix;
   int phasenumb = 1;
 
+  /** True when the solver is in the local Newton basin and should enforce exact conservation restoration. */
+  private transient boolean restoreExactConservation = false;
+
   /**
    * Constructor for ChemicalEquilibrium.
    *
@@ -159,20 +170,38 @@ public class ChemicalEquilibrium implements java.io.Serializable {
     n_mol = new double[components.length];
     logactivityVec = new double[NSPEC];
     this.chem_ref = new double[components.length];
-    A_solve = new DMatrixRMaj(NELE + 1, NELE + 1);
-    b_solve = new DMatrixRMaj(NELE + 1, 1);
     chem_ref = new double[NSPEC];
     chem_pot = new double[NSPEC];
     // chem_pot_dilute = new double[NSPEC];
     // chem_pot_pure = new double[NSPEC];
     M_matrix = new double[NSPEC][NSPEC];
     d_n = new double[NSPEC];
-    if (A_matrix != null) {
-      A_matrixDense = new DMatrixRMaj(A_matrix);
+    if (A_matrix != null && b_element != null && A_matrix.length == b_element.length && A_matrix.length > 0) {
+      int[] independentRows = selectIndependentRowIndices(A_matrix, b_element);
+      if (independentRows.length > 0 && independentRows.length < A_matrix.length) {
+        NELE = independentRows.length;
+        double[][] reducedA = new double[NELE][];
+        double[] reducedB = new double[NELE];
+        for (int row = 0; row < NELE; row++) {
+          reducedA[row] = A_matrix[independentRows[row]];
+          reducedB[row] = b_element[independentRows[row]];
+        }
+        A_matrixDense = new DMatrixRMaj(reducedA);
+        b_matrix = rowVector(reducedB);
+      } else {
+        A_matrixDense = new DMatrixRMaj(A_matrix);
+        b_matrix = rowVector(b_element);
+      }
+    } else {
+      if (A_matrix != null) {
+        A_matrixDense = new DMatrixRMaj(A_matrix);
+      }
+      if (b_element != null) {
+        b_matrix = rowVector(b_element);
+      }
     }
-    if (b_element != null) {
-      b_matrix = rowVector(b_element);
-    }
+    A_solve = new DMatrixRMaj(NELE + 1, NELE + 1);
+    b_solve = new DMatrixRMaj(NELE + 1, 1);
 
     for (int i = 0; i < components.length; i++) {
       if (components[i].getComponentName().equals("water")) {
@@ -336,19 +365,28 @@ public class ChemicalEquilibrium implements java.io.Serializable {
     }
     nmu = new DMatrixRMaj(1, 1);
     nmu.set(0, 0, nmuValue);
+    // Exact Smith-Missen/RAND linearized conservation constraint A*(n + dn) = b:
+    // (A * M^-1 * A^T) * lambda + (A * n) * tau = A * M^-1 * mu + (b - A * n).
+    // During global startup from an LP corner, trace species (~1e-26) can make tiny LP rounding
+    // residuals force negative trial steps; restore unconditionally once in the local Newton basin
+    // or whenever any constraint drifts beyond CONSERVATION_CORRECTION_TOLERANCE.
     DMatrixRMaj couplingQuantities = b_matrix;
     DMatrixRMaj conservationCorrection = new DMatrixRMaj(NELE, 1);
-    if (system.getNumberOfPhases() == 1) {
-      DMatrixRMaj currentConservedQuantities = transpose(multiply(A_matrixDense, nmol));
+    DMatrixRMaj currentConservedQuantities = transpose(multiply(A_matrixDense, nmol));
+    boolean applyConservationCorrection = restoreExactConservation;
+    if (!applyConservationCorrection) {
       for (int elementIndex = 0; elementIndex < NELE; elementIndex++) {
         double target = b_matrix.get(0, elementIndex);
         double current = currentConservedQuantities.get(0, elementIndex);
         if (Math.abs(target - current) > CONSERVATION_CORRECTION_TOLERANCE * Math.max(1.0, Math.abs(target))) {
-          couplingQuantities = currentConservedQuantities;
-          conservationCorrection = transpose(subtract(b_matrix, currentConservedQuantities));
+          applyConservationCorrection = true;
           break;
         }
       }
+    }
+    if (applyConservationCorrection) {
+      couplingQuantities = currentConservedQuantities;
+      conservationCorrection = transpose(subtract(b_matrix, currentConservedQuantities));
     }
     insert(AMA_matrix, A_solve, 0, 0);
     insert(transpose(couplingQuantities), A_solve, 0, NELE);
@@ -587,10 +625,12 @@ public class ChemicalEquilibrium implements java.io.Serializable {
     }
 
     try {
+      restoreExactConservation = false;
       do {
         p++;
         errOld = error;
         error = 0.0;
+        restoreExactConservation = errOld <= LOCAL_CONSERVATION_ERROR_THRESHOLD;
 
         // Adaptive derivative switching: enable derivatives after initial iterations
         // or when error is small enough for quadratic convergence to help
@@ -629,10 +669,10 @@ public class ChemicalEquilibrium implements java.io.Serializable {
             break;
           }
 
+          n_mol[i] = dnValue * step1 + molesInPhase;
           if (Math.abs(dnValue) / molesInPhase > 1e-15) {
             thisError = Math.abs(dnValue) / molesInPhase;
             error += Math.abs(thisError);
-            n_mol[i] = dnValue * step1 + molesInPhase;
           }
         }
 
@@ -1239,6 +1279,87 @@ public class ChemicalEquilibrium implements java.io.Serializable {
         throw new IllegalStateException("Chemical-equilibrium " + operation + " produced a non-finite solution");
       }
     }
+  }
+
+  /**
+   * Selects a full-row-rank subset of stoichiometric conservation rows so the augmented Smith–Missen Newton matrix is
+   * nonsingular.
+   *
+   * <p>
+   * Reaction sets built from element counts plus ionic charge frequently have an exact row dependency (for example,
+   * {@code Charge = 4*C + H - 2*O} in carbonate speciation or {@code Charge = -2*S + H - 2*O} in sulfide speciation) or
+   * an all-zero charge row for neutral chemistry. Feeding linearly dependent rows into LU factorization produces a
+   * singular system whose near-zero roundoff pivot amplifies tiny seed or solver discrepancies into platform-dependent
+   * element drift. Rows with negative entries (charge balance) are prioritized first, followed by smaller-magnitude
+   * target inventories so solute elements and electroneutrality are always retained over a redundant bulk-solvent row.
+   * </p>
+   *
+   * @param matrix stoichiometric constraint matrix ({@code rows x species})
+   * @param targets target conserved quantities for each row
+   * @return sorted indices of linearly independent rows
+   */
+  static int[] selectIndependentRowIndices(double[][] matrix, double[] targets) {
+    int rows = matrix.length;
+    int cols = matrix[0].length;
+    Integer[] order = new Integer[rows];
+    final boolean[] hasNegativeEntry = new boolean[rows];
+    for (int r = 0; r < rows; r++) {
+      order[r] = Integer.valueOf(r);
+      for (int c = 0; c < cols; c++) {
+        if (matrix[r][c] < 0.0) {
+          hasNegativeEntry[r] = true;
+          break;
+        }
+      }
+    }
+    Arrays.sort(order, (a, b) -> {
+      if (hasNegativeEntry[a.intValue()] != hasNegativeEntry[b.intValue()]) {
+        return hasNegativeEntry[a.intValue()] ? -1 : 1;
+      }
+      int byMagnitude = Double.compare(Math.abs(targets[a.intValue()]), Math.abs(targets[b.intValue()]));
+      return byMagnitude != 0 ? byMagnitude : Integer.compare(a.intValue(), b.intValue());
+    });
+
+    double[][] basis = new double[rows][cols];
+    int[] selected = new int[rows];
+    int rank = 0;
+    for (int idx = 0; idx < rows; idx++) {
+      int r = order[idx].intValue();
+      double[] candidate = matrix[r].clone();
+      double originalNormSq = 0.0;
+      for (int c = 0; c < cols; c++) {
+        originalNormSq += candidate[c] * candidate[c];
+      }
+      if (!(originalNormSq > 0.0)) {
+        continue;
+      }
+      // Two passes of modified Gram-Schmidt eliminate cancellation when testing integer rows.
+      for (int pass = 0; pass < 2; pass++) {
+        for (int k = 0; k < rank; k++) {
+          double dot = 0.0;
+          for (int c = 0; c < cols; c++) {
+            dot += candidate[c] * basis[k][c];
+          }
+          for (int c = 0; c < cols; c++) {
+            candidate[c] -= dot * basis[k][c];
+          }
+        }
+      }
+      double residualNormSq = 0.0;
+      for (int c = 0; c < cols; c++) {
+        residualNormSq += candidate[c] * candidate[c];
+      }
+      if (residualNormSq > 1.0e-20 * originalNormSq) {
+        double invNorm = 1.0 / Math.sqrt(residualNormSq);
+        for (int c = 0; c < cols; c++) {
+          basis[rank][c] = candidate[c] * invNorm;
+        }
+        selected[rank++] = r;
+      }
+    }
+    int[] result = Arrays.copyOf(selected, rank);
+    Arrays.sort(result);
+    return result;
   }
 
   /**

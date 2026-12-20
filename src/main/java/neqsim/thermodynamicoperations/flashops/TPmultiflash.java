@@ -3427,15 +3427,30 @@ public class TPmultiflash extends TPflash {
     }
 
     SimpleMatrix rawDelta = new SimpleMatrix(reactiveComponents.length, 1);
+    double[] moleScale = new double[reactiveComponents.length];
     for (int reactiveIndex = 0; reactiveIndex < reactiveComponents.length; reactiveIndex++) {
       int component = reactiveComponents[reactiveIndex].getComponentNumber();
       double newMoles = system.getPhase(aqueousPhase).getComponent(component).getNumberOfMolesInPhase();
       rawDelta.set(reactiveIndex, 0, newMoles - oldAqueousMoles[component]);
+      // Weight the null-space projection by species abundance (the natural Gibbs-curvature metric)
+      // so tiny seed-charge adjustments are absorbed by bulk species rather than perturbing trace ions.
+      moleScale[reactiveIndex] = Math.sqrt(Math.max(newMoles, 1.0e-30));
     }
     SimpleMatrix conservationMatrix = new SimpleMatrix(conservationArray);
-    SimpleMatrix conservativeDelta = rawDelta
-        .minus(conservationMatrix.pseudoInverse().mult(conservationMatrix).mult(rawDelta));
-    SimpleMatrix conservationPseudoInverse = conservationMatrix.pseudoInverse();
+    SimpleMatrix scaledConservation = new SimpleMatrix(conservationMatrix.getNumRows(), reactiveComponents.length);
+    for (int row = 0; row < conservationMatrix.getNumRows(); row++) {
+      for (int col = 0; col < reactiveComponents.length; col++) {
+        scaledConservation.set(row, col, conservationMatrix.get(row, col) * moleScale[col]);
+      }
+    }
+    SimpleMatrix scaledPseudoInverse = scaledConservation.pseudoInverse();
+    SimpleMatrix weightedPseudoInverse = new SimpleMatrix(reactiveComponents.length, conservationMatrix.getNumRows());
+    for (int row = 0; row < reactiveComponents.length; row++) {
+      for (int col = 0; col < conservationMatrix.getNumRows(); col++) {
+        weightedPseudoInverse.set(row, col, moleScale[row] * scaledPseudoInverse.get(row, col));
+      }
+    }
+    SimpleMatrix conservativeDelta = rawDelta.minus(weightedPseudoInverse.mult(conservationMatrix.mult(rawDelta)));
     for (int iteration = 0; iteration < 100; iteration++) {
       boolean satisfiesLowerBounds = true;
       for (int reactiveIndex = 0; reactiveIndex < reactiveComponents.length; reactiveIndex++) {
@@ -3450,7 +3465,7 @@ public class TPmultiflash extends TPflash {
       if (satisfiesLowerBounds && conservationResidual.normF() <= 1.0e-12) {
         break;
       }
-      conservativeDelta = conservativeDelta.minus(conservationPseudoInverse.mult(conservationResidual));
+      conservativeDelta = conservativeDelta.minus(weightedPseudoInverse.mult(conservationResidual));
     }
 
     boolean feasible = conservationMatrix.mult(conservativeDelta).normF() <= 1.0e-10;
