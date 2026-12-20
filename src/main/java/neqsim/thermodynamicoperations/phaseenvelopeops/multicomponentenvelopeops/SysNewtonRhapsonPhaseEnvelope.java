@@ -10,6 +10,7 @@ import static neqsim.util.util.ArrayUtils.infinityNorm;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.mathlib.linearalgebra.EjmlLinearAlgebra;
+import neqsim.mathlib.linearalgebra.LinearAlgebraException;
 import neqsim.mathlib.linearalgebra.LinearAlgebraOperations;
 import neqsim.mathlib.nonlinearsolver.NewtonRhapson;
 import neqsim.thermo.system.SystemInterface;
@@ -437,7 +438,7 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
       clearArray(fvec);
       fvec[speceq] = 1.0;
       previousTangent = dxds;
-      dxds = ALGEBRA.solve(Jac, fvec);
+      dxds = solveTangent(np);
       double dp = 0.1;
       ds = dp / dxds[numberOfComponents + 1];
 
@@ -468,7 +469,7 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
 
       // calculate the dxds of the system
       previousTangent = dxds;
-      dxds = ALGEBRA.solve(Jac, fvec);
+      dxds = solveTangent(np);
 
       tangentsTrusted = tangentPredictorReliable && tangentsMatchLastStep();
       double along = 0.0;
@@ -907,7 +908,7 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
     setJac();
     clearArray(fvec);
     fvec[numberOfComponents + 1] = 1.0;
-    dxds = ALGEBRA.solve(Jac, fvec);
+    dxds = solveTangent(np);
     System.arraycopy(Xgij[speceq], 0, s, 0, 4);
     if (sameSide && Math.abs(predicted) >= landing) {
       ds = predicted - current;
@@ -1340,8 +1341,26 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
   }
 
   /**
-   * Reject non-finite states and trivial equilibrium solutions. Pure-component saturation requires two distinct volume
-   * roots because K=1 holds even for a single phase.
+   * Solves the continuation tangent system {@code Jac * dxds = fvec} and maps singular or non-finite Jacobians to the
+   * branch-termination {@link IllegalStateException} contract.
+   *
+   * @param np point number along the envelope
+   * @return sensitivity vector {@code dx/ds}
+   * @throws IllegalStateException if the Jacobian is singular or contains non-finite entries
+   */
+  private double[] solveTangent(int np) {
+    try {
+      return ALGEBRA.solve(Jac, fvec);
+    } catch (LinearAlgebraException ex) {
+      throw new IllegalStateException("Phase envelope continuation Jacobian is singular or non-finite at point " + np,
+          ex);
+    }
+  }
+
+  /**
+   * Reject non-finite states, mechanically unstable spinodal roots, non-finite Jacobian derivatives and trivial
+   * equilibrium solutions. Pure-component saturation requires two distinct, mechanically stable volume roots because
+   * K=1 holds even for a single phase.
    *
    * @return true if the current equilibrium point can be retained
    */
@@ -1350,18 +1369,35 @@ public class SysNewtonRhapsonPhaseEnvelope implements java.io.Serializable {
         || !Double.isFinite(system.getPressure()) || system.getPressure() <= 0.0) {
       return false;
     }
+    for (int phase = 0; phase < 2; phase++) {
+      for (int i = 0; i < numberOfComponents; i++) {
+        neqsim.thermo.component.ComponentInterface comp = system.getPhase(phase).getComponent(i);
+        if (!Double.isFinite(comp.getdfugdt()) || !Double.isFinite(comp.getdfugdp())) {
+          return false;
+        }
+        for (int j = 0; j < numberOfComponents; j++) {
+          if (!Double.isFinite(comp.getdfugdx(j))) {
+            return false;
+          }
+        }
+      }
+    }
     double largestLogK = 0.0;
     for (int i = 0; i < numberOfComponents; i++) {
       largestLogK = Math.max(largestLogK, Math.abs(u[i]));
     }
     if (numberOfComponents == 1) {
       // A volume iteration may stall at a spinodal with distinct volumes and a small fugacity residual.
-      // Such a volume does not solve the EOS at the specified pressure and is not a saturation point.
+      // Such a volume does not solve the EOS at the specified pressure or lacks mechanical stability (dP/dV < 0).
       for (int phase = 0; phase < 2; phase++) {
         if (system.getPhase(phase) instanceof neqsim.thermo.phase.PhaseEosInterface) {
-          double calculatedPressure = ((neqsim.thermo.phase.PhaseEosInterface) system.getPhase(phase)).calcPressure();
+          neqsim.thermo.phase.PhaseEosInterface eosPhase = (neqsim.thermo.phase.PhaseEosInterface) system
+              .getPhase(phase);
+          double calculatedPressure = eosPhase.calcPressure();
+          double dPdV = eosPhase.getdPdVTn();
           if (!Double.isFinite(calculatedPressure)
-              || Math.abs(calculatedPressure - system.getPressure()) > 1.0e-6 * system.getPressure()) {
+              || Math.abs(calculatedPressure - system.getPressure()) > 1.0e-6 * system.getPressure()
+              || !Double.isFinite(dPdV) || !(dPdV < 0.0)) {
             return false;
           }
         }
