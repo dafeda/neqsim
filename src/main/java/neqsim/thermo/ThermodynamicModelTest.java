@@ -192,14 +192,17 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
    *
    * <p>
    * Each active logical phase is checked on its retained root without flashing or mutating the supplied fluid. Two
-   * second-order estimates, at a step and half that step, must agree with each other and with the analytic derivative.
-   * Finite unresolved estimates permit at most four step halvings, retaining the same tolerance and requiring agreement
-   * for every component. A non-finite estimate fails immediately rather than being hidden by refinement. Their
-   * tolerance is {@code maxError * max(1, abs(analytic), abs(numerical))}; callers must choose an accuracy that their
-   * property evaluator and finite differences can resolve. An unresolved or non-finite check returns false. Mole
-   * perturbations never remove more than the available amount; boundary components use a one-sided stencil. These are
-   * the unconstrained partial derivatives exposed by the component API. Electrolyte model qualification also requires
-   * separate charge-preserving directional checks and is not established by this method alone.
+   * second-order estimates, at a step and half that step, must agree with each other and with the analytic derivative,
+   * or after step halving two consecutive Richardson-extrapolated estimates {@code (4*fine - coarse)/3} (canceling the
+   * leading {@code O(h^2)} truncation term at larger steps where roundoff is smaller) must agree with each other and
+   * with the analytic derivative. Finite unresolved estimates permit at most four step halvings, retaining the same
+   * tolerance and requiring agreement for every component. A non-finite estimate fails immediately rather than being
+   * hidden by refinement. Their tolerance is {@code maxError * max(1, abs(analytic), abs(numerical))}; callers must
+   * choose an accuracy that their property evaluator and finite differences can resolve. An unresolved or non-finite
+   * check returns false. Mole perturbations never remove more than the available amount; boundary components use a
+   * one-sided stencil. These are the unconstrained partial derivatives exposed by the component API. Electrolyte model
+   * qualification also requires separate charge-preserving directional checks and is not established by this method
+   * alone.
    * </p>
    *
    * @return true only when every derivative and its step-size consistency check meets the configured tolerance
@@ -214,7 +217,8 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
       byte[] snapshot = SerializationUtils.serialize(reference);
       for (int phase = 0; phase < reference.getNumberOfPhases(); phase++) {
         PhaseInterface state = reference.getPhase(phase);
-        for (int variable = -2; variable < state.getNumberOfComponents(); variable++) {
+        int componentCount = state.getNumberOfComponents();
+        for (int variable = -2; variable < componentCount; variable++) {
           double coordinate = variable == -2 ? state.getTemperature()
               : variable == -1 ? state.getPressure() : state.getComponent(variable).getNumberOfMolesInPhase();
           if (!Double.isFinite(coordinate) || coordinate < 0.0 || (variable < 0 && coordinate == 0.0)) {
@@ -228,10 +232,13 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
           boolean central = coordinate > step;
           double[] coarse = differences(snapshot, phase, variable, step, central);
           double[] fine = differences(snapshot, phase, variable, step / 2.0, central);
+          double[] previousExtrapolated = null;
+          double[] currentExtrapolated = new double[componentCount];
           boolean resolved = false;
           for (int refinement = 0; refinement <= MAX_DIFFERENCE_REFINEMENTS; refinement++) {
-            int failedComponent = -1;
-            for (int component = 0; component < state.getNumberOfComponents(); component++) {
+            int failedDirectComponent = -1;
+            int failedExtrapolatedComponent = -1;
+            for (int component = 0; component < componentCount; component++) {
               ComponentInterface species = state.getComponent(component);
               double analytic = variable == -2 ? species.getdfugdt()
                   : variable == -1 ? species.getdfugdp() : species.getdfugdn(variable);
@@ -241,22 +248,38 @@ public class ThermodynamicModelTest implements ThermodynamicConstantsInterface {
               }
               if (!derivativesAgree(analytic, fine[component])
                   || !derivativesAgree(coarse[component], fine[component])) {
-                failedComponent = component;
+                failedDirectComponent = component;
+              }
+              double extrapolated = (4.0 * fine[component] - coarse[component]) / 3.0;
+              if (!Double.isFinite(extrapolated)) {
+                return false;
+              }
+              currentExtrapolated[component] = extrapolated;
+              if (previousExtrapolated != null && (!derivativesAgree(analytic, extrapolated)
+                  || !derivativesAgree(previousExtrapolated[component], extrapolated))) {
+                failedExtrapolatedComponent = component;
               }
             }
-            if (failedComponent < 0) {
+            if (failedDirectComponent < 0 || (previousExtrapolated != null && failedExtrapolatedComponent < 0)) {
               resolved = true;
               break;
             }
             if (refinement == MAX_DIFFERENCE_REFINEMENTS) {
-              ComponentInterface species = state.getComponent(failedComponent);
+              ComponentInterface species = state.getComponent(failedDirectComponent);
               double analytic = variable == -2 ? species.getdfugdt()
                   : variable == -1 ? species.getdfugdp() : species.getdfugdn(variable);
               logger.debug(
                   "Derivative check unresolved: phase={}, component={}, variable={}, analytic={}, coarse={}, fine={}",
-                  phase, failedComponent, variable, analytic, coarse[failedComponent], fine[failedComponent]);
+                  phase, failedDirectComponent, variable, analytic, coarse[failedDirectComponent],
+                  fine[failedDirectComponent]);
               break;
             }
+            if (previousExtrapolated == null) {
+              previousExtrapolated = new double[componentCount];
+            }
+            double[] swap = previousExtrapolated;
+            previousExtrapolated = currentExtrapolated;
+            currentExtrapolated = swap;
             step /= 2.0;
             coarse = fine;
             fine = differences(snapshot, phase, variable, step / 2.0, central);
