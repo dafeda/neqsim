@@ -29,14 +29,9 @@ public class NaturalGasPhysicalProperties extends GasPhysicalProperties {
    */
   public NaturalGasPhysicalProperties(PhaseInterface phase, int binaryDiffusionCoefficientMethod,
       int multicomponentDiffusionMethod) {
-    super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod);
-    conductivityCalc = new ChungConductivityMethod(this);
-    viscosityCalc = new ChungViscosityMethod(this);
-    // viscosityCalc = new PFCTViscosityMethodMod86(this);
-    diffusivityCalc = new neqsim.physicalproperties.methods.gasphysicalproperties.diffusivity.Diffusivity(this);
-    // diffusivityCalc = new WilkeLeeDiffusivity(this);
-
-    densityCalc = new neqsim.physicalproperties.methods.gasphysicalproperties.density.Density(this);
+    super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod, ChungConductivityMethod::new,
+        ChungViscosityMethod::new, neqsim.physicalproperties.methods.gasphysicalproperties.diffusivity.Diffusivity::new,
+        neqsim.physicalproperties.methods.gasphysicalproperties.density.Density::new);
     this.init(phase);
   }
 }

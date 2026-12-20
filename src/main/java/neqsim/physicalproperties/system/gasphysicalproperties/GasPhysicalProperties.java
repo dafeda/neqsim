@@ -6,6 +6,7 @@
 
 package neqsim.physicalproperties.system.gasphysicalproperties;
 
+import java.util.function.Function;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.conductivity.CO2ConductivityMethod;
@@ -14,6 +15,10 @@ import neqsim.physicalproperties.methods.commonphasephysicalproperties.conductiv
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.conductivity.WaterConductivityMethod;
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosity.CO2ViscosityMethod;
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosity.PFCTViscosityMethodHeavyOil;
+import neqsim.physicalproperties.methods.methodinterface.ConductivityInterface;
+import neqsim.physicalproperties.methods.methodinterface.DensityInterface;
+import neqsim.physicalproperties.methods.methodinterface.DiffusivityInterface;
+import neqsim.physicalproperties.methods.methodinterface.ViscosityInterface;
 import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseSpanWagnerEos;
@@ -39,32 +44,69 @@ public class GasPhysicalProperties extends PhysicalProperties {
    */
   public GasPhysicalProperties(PhaseInterface phase, int binaryDiffusionCoefficientMethod,
       int multicomponentDiffusionMethod) {
-    super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod);
-    if (phase instanceof PhaseSpanWagnerEos) {
-      conductivityCalc = new CO2ConductivityMethod(this);
-      viscosityCalc = new CO2ViscosityMethod(this);
-    } else if (MethanolGasTransport.isPureMethanol(phase)) {
-      conductivityCalc = new MethanolGasTransport.Conductivity(this);
-      viscosityCalc = new MethanolGasTransport.Viscosity(this);
-    } else if (phase.getNumberOfComponents() == 1 && "hydrogen".equalsIgnoreCase(phase.getComponent(0).getName())) {
-      conductivityCalc = new HydrogenConductivityMethod(this);
-      viscosityCalc = new PFCTViscosityMethodHeavyOil(this);
-    } else if (phase.getNumberOfComponents() == 1 && "water".equalsIgnoreCase(phase.getComponent(0).getName())) {
-      conductivityCalc = new WaterConductivityMethod(this);
-      viscosityCalc = new PFCTViscosityMethodHeavyOil(this);
-    } else {
-      // conductivityCalc = new ChungConductivityMethod(this);
-      conductivityCalc = new PFCTConductivityMethodMod86(this);
-      // viscosityCalc = new ChungViscosityMethod(this);
-      // viscosityCalc = new FrictionTheoryViscosityMethod(this);
-      // viscosityCalc = new PFCTViscosityMethodMod86(this);
-      viscosityCalc = new PFCTViscosityMethodHeavyOil(this);
-    }
+    this(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod, defaultConductivityFactory(phase),
+        defaultViscosityFactory(phase),
+        neqsim.physicalproperties.methods.gasphysicalproperties.diffusivity.Diffusivity::new,
+        neqsim.physicalproperties.methods.gasphysicalproperties.density.Density::new);
+  }
 
-    // viscosityCalc = new LBCViscosityMethod(this);
-    diffusivityCalc = new neqsim.physicalproperties.methods.gasphysicalproperties.diffusivity.Diffusivity(this);
-    // diffusivityCalc = new WilkeLeeDiffusivity(this);
-    densityCalc = new neqsim.physicalproperties.methods.gasphysicalproperties.density.Density(this);
+  /**
+   * Constructs gas physical properties with subclass-supplied calculator factories, avoiding unused default
+   * allocations.
+   *
+   * @param phase owning thermodynamic phase
+   * @param binaryDiffusionCoefficientMethod binary diffusion method identifier
+   * @param multicomponentDiffusionMethod multicomponent diffusion method identifier
+   * @param conductivityFactory thermal conductivity calculator factory
+   * @param viscosityFactory dynamic viscosity calculator factory
+   * @param diffusivityFactory diffusivity calculator factory
+   * @param densityFactory mass density calculator factory
+   */
+  protected GasPhysicalProperties(PhaseInterface phase, int binaryDiffusionCoefficientMethod,
+      int multicomponentDiffusionMethod, Function<PhysicalProperties, ConductivityInterface> conductivityFactory,
+      Function<PhysicalProperties, ViscosityInterface> viscosityFactory,
+      Function<PhysicalProperties, DiffusivityInterface> diffusivityFactory,
+      Function<PhysicalProperties, DensityInterface> densityFactory) {
+    super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod, conductivityFactory, viscosityFactory,
+        diffusivityFactory, densityFactory);
+  }
+
+  /**
+   * Selects the default gas conductivity calculator factory for the given phase.
+   *
+   * @param phase owning phase
+   * @return conductivity calculator factory
+   */
+  private static Function<PhysicalProperties, ConductivityInterface> defaultConductivityFactory(PhaseInterface phase) {
+    if (phase instanceof PhaseSpanWagnerEos) {
+      return CO2ConductivityMethod::new;
+    }
+    if (MethanolGasTransport.isPureMethanol(phase)) {
+      return MethanolGasTransport.Conductivity::new;
+    }
+    if (phase.getNumberOfComponents() == 1 && "hydrogen".equalsIgnoreCase(phase.getComponent(0).getName())) {
+      return HydrogenConductivityMethod::new;
+    }
+    if (phase.getNumberOfComponents() == 1 && "water".equalsIgnoreCase(phase.getComponent(0).getName())) {
+      return WaterConductivityMethod::new;
+    }
+    return PFCTConductivityMethodMod86::new;
+  }
+
+  /**
+   * Selects the default gas viscosity calculator factory for the given phase.
+   *
+   * @param phase owning phase
+   * @return viscosity calculator factory
+   */
+  private static Function<PhysicalProperties, ViscosityInterface> defaultViscosityFactory(PhaseInterface phase) {
+    if (phase instanceof PhaseSpanWagnerEos) {
+      return CO2ViscosityMethod::new;
+    }
+    if (MethanolGasTransport.isPureMethanol(phase)) {
+      return MethanolGasTransport.Viscosity::new;
+    }
+    return PFCTViscosityMethodHeavyOil::new;
   }
 
   /**

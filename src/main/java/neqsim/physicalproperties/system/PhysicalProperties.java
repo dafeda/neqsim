@@ -6,6 +6,8 @@
 
 package neqsim.physicalproperties.system;
 
+import java.util.Objects;
+import java.util.function.Function;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.physicalproperties.PhysicalPropertyType;
@@ -95,6 +97,57 @@ public abstract class PhysicalProperties implements Cloneable, ThermodynamicCons
     this(phase);
     this.binaryDiffusionCoefficientMethod = binaryDiffusionCoefficientMethod;
     this.multicomponentDiffusionMethod = multicomponentDiffusionMethod;
+  }
+
+  /**
+   * Constructs physical properties and binds every required calculator once via constructor-injected factories.
+   *
+   * <p>
+   * Using factories avoids both constructing and discarding unused superclass calculators and invoking overridable
+   * methods from constructors while guaranteeing all four calculator slots are initialized.
+   * </p>
+   *
+   * @param phase owning thermodynamic phase
+   * @param binaryDiffusionCoefficientMethod binary diffusion coefficient method identifier
+   * @param multicomponentDiffusionMethod multicomponent diffusion method identifier
+   * @param conductivityFactory factory creating the thermal conductivity calculator bound to this instance
+   * @param viscosityFactory factory creating the dynamic viscosity calculator bound to this instance
+   * @param diffusivityFactory factory creating the diffusivity calculator bound to this instance
+   * @param densityFactory factory creating the mass density calculator bound to this instance
+   */
+  protected PhysicalProperties(PhaseInterface phase, int binaryDiffusionCoefficientMethod,
+      int multicomponentDiffusionMethod, Function<PhysicalProperties, ConductivityInterface> conductivityFactory,
+      Function<PhysicalProperties, ViscosityInterface> viscosityFactory,
+      Function<PhysicalProperties, DiffusivityInterface> diffusivityFactory,
+      Function<PhysicalProperties, DensityInterface> densityFactory) {
+    this(requireFactories(phase, conductivityFactory, viscosityFactory, diffusivityFactory, densityFactory),
+        binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod);
+    this.conductivityCalc = conductivityFactory.apply(this);
+    this.viscosityCalc = viscosityFactory.apply(this);
+    this.diffusivityCalc = diffusivityFactory.apply(this);
+    this.densityCalc = densityFactory.apply(this);
+  }
+
+  /**
+   * Validates calculator factories before invoking the superclass constructor chain.
+   *
+   * @param phase owning thermodynamic phase
+   * @param conductivityFactory thermal conductivity calculator factory
+   * @param viscosityFactory dynamic viscosity calculator factory
+   * @param diffusivityFactory diffusivity calculator factory
+   * @param densityFactory mass density calculator factory
+   * @return the unchanged owning phase
+   */
+  private static PhaseInterface requireFactories(PhaseInterface phase,
+      Function<PhysicalProperties, ConductivityInterface> conductivityFactory,
+      Function<PhysicalProperties, ViscosityInterface> viscosityFactory,
+      Function<PhysicalProperties, DiffusivityInterface> diffusivityFactory,
+      Function<PhysicalProperties, DensityInterface> densityFactory) {
+    Objects.requireNonNull(conductivityFactory, "conductivityFactory");
+    Objects.requireNonNull(viscosityFactory, "viscosityFactory");
+    Objects.requireNonNull(diffusivityFactory, "diffusivityFactory");
+    Objects.requireNonNull(densityFactory, "densityFactory");
+    return phase;
   }
 
   /** {@inheritDoc} */
