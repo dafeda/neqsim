@@ -92,10 +92,11 @@ class HomogeneousEquilibriumRichardsonBenchmarkTest extends neqsim.NeqSimTest {
     }
     assertEquals(26, comparableCases);
     double meanAbsoluteCoefficientDifference = absoluteCoefficientDifferenceSum / comparableCases;
-    // The mean accumulates small flash differences across supported JDKs.
+    // Flash, isentropic bisection (1e-7 J/(kg K)) and golden-section throat search (1e-7 * P0)
+    // accumulate small ~1e-12..1e-10 rounding differences across supported JDKs and architectures.
     assertEquals(0.035358313303078676, meanAbsoluteCoefficientDifference, 1.0e-10);
-    assertEquals(0.09556420167548318, maximumAbsoluteCoefficientDifference, 1.0e-12);
-    assertEquals(0.2460683265058093, maximumAbsoluteLiquidFractionDifference, 1.0e-12);
+    assertEquals(0.09556420167548318, maximumAbsoluteCoefficientDifference, 1.0e-10);
+    assertEquals(0.2460683265058093, maximumAbsoluteLiquidFractionDifference, 1.0e-10);
     assertEquals(0, withinMeasuredFlowUncertainty);
     Path outputDirectory = Paths.get("target", "source-term-benchmarks");
     Files.createDirectories(outputDirectory);
