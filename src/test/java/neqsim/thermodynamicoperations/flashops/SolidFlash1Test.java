@@ -270,6 +270,90 @@ public class SolidFlash1Test extends neqsim.NeqSimTest {
     assertFalse(source.doSolidPhaseCheck());
   }
 
+  /**
+   * Checks gas/solid closure when rounding could otherwise perturb a rank-one binary two-fluid Hessian.
+   *
+   * @param temperatureOffset offset in representable temperature steps from the release regression point
+   */
+  @ParameterizedTest
+  @ValueSource(ints = {-1, 0, 1})
+  void binaryGasSolidEquilibriumClosesWhenOilDisappears(int temperatureOffset) {
+    SystemInterface source = new SystemSrkEos(300.0, 60.0);
+    source.addComponent("methane", 0.5);
+    source.addComponent("CO2", 0.5);
+    source.setMixingRule("classic");
+    SystemInterface fluid = source.clone();
+    double temperature = 142.42144287109377;
+    fluid.setTemperature(temperature + temperatureOffset * Math.ulp(temperature));
+    fluid.setPressure(2.5);
+    fluid.setMultiPhaseCheck(true);
+    fluid.setSolidPhaseCheck("CO2");
+
+    new ThermodynamicOperations(fluid).TPSolidflash();
+
+    assertEquals(2, fluid.getNumberOfPhases());
+    assertTrue(fluid.hasPhaseType(PhaseType.GAS));
+    assertTrue(fluid.hasPhaseType(PhaseType.SOLID));
+    assertConserved(fluid);
+    double gasFugacity = fluid.getPhase(PhaseType.GAS).getFugacity("CO2");
+    double solidFugacity = fluid.getPhase(PhaseType.SOLID).getFugacity("CO2");
+    assertEquals(0.0, Math.log(gasFugacity / solidFugacity), 1.0e-10);
+  }
+
+  /**
+   * Verifies rank-one active-set elimination when a binary gas/aqueous flash collapses to gas plus ice.
+   */
+  @Test
+  void binaryGasIceEquilibriumClosesWhenAqueousPhaseDisappears() {
+    SystemInterface fluid = new SystemSrkCPAstatoil(260.0, 50.0);
+    fluid.addComponent("methane", 0.9);
+    fluid.addComponent("water", 0.1);
+    fluid.setMixingRule(10);
+    fluid.setMultiPhaseCheck(true);
+    fluid.setSolidPhaseCheck("water");
+
+    new ThermodynamicOperations(fluid).TPSolidflash();
+
+    assertEquals(2, fluid.getNumberOfPhases());
+    assertTrue(fluid.hasPhaseType(PhaseType.GAS));
+    assertTrue(fluid.hasPhaseType(PhaseType.SOLID));
+    assertConserved(fluid);
+    double gasFugacity = fluid.getPhase(PhaseType.GAS).getFugacity("water");
+    double solidFugacity = fluid.getPhase(PhaseType.SOLID).getFugacity("water");
+    assertEquals(0.0, Math.log(gasFugacity / solidFugacity), 1.0e-10);
+  }
+
+  /**
+   * Verifies genuine three-phase gas/oil/solid equilibrium preserves both fluid phases and closes every fugacity.
+   */
+  @Test
+  void ternaryThreePhaseGasOilSolidEquilibriumPreservesBothFluidPhases() {
+    SystemInterface fluid = new SystemSrkEos(190.0, 10.0);
+    fluid.addComponent("methane", 0.5);
+    fluid.addComponent("n-pentane", 0.2);
+    fluid.addComponent("CO2", 0.3);
+    fluid.setMixingRule("classic");
+    fluid.setMultiPhaseCheck(true);
+    fluid.setSolidPhaseCheck("CO2");
+
+    new ThermodynamicOperations(fluid).TPSolidflash();
+
+    assertEquals(3, fluid.getNumberOfPhases());
+    assertTrue(fluid.hasPhaseType(PhaseType.GAS));
+    assertTrue(fluid.hasPhaseType(PhaseType.OIL));
+    assertTrue(fluid.hasPhaseType(PhaseType.SOLID));
+    assertConserved(fluid);
+    PhaseInterface gas = fluid.getPhase(PhaseType.GAS);
+    PhaseInterface oil = fluid.getPhase(PhaseType.OIL);
+    PhaseInterface solid = fluid.getPhase(PhaseType.SOLID);
+    for (int i = 0; i < fluid.getNumberOfComponents(); i++) {
+      String name = fluid.getComponent(i).getComponentName();
+      assertEquals(0.0, Math.log(gas.getFugacity(name) / oil.getFugacity(name)), 1.0e-6, name);
+    }
+    assertEquals(0.0, Math.log(gas.getFugacity("CO2") / solid.getFugacity("CO2")), 1.0e-6);
+    assertEquals(0.0, Math.log(oil.getFugacity("CO2") / solid.getFugacity("CO2")), 1.0e-6);
+  }
+
   private SystemInterface sulfurWithTraceTbp() {
     SystemInterface fluid = new SystemSrkCPAstatoil(308.15, 1.7);
     fluid.addComponent("methane", 10.0);
