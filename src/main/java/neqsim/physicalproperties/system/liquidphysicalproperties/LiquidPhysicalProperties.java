@@ -6,6 +6,7 @@
 
 package neqsim.physicalproperties.system.liquidphysicalproperties;
 
+import java.util.function.Function;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.conductivity.CO2ConductivityMethod;
@@ -16,6 +17,10 @@ import neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosity
 import neqsim.physicalproperties.methods.commonphasephysicalproperties.viscosity.PFCTViscosityMethodHeavyOil;
 import neqsim.physicalproperties.methods.liquidphysicalproperties.density.Density;
 import neqsim.physicalproperties.methods.liquidphysicalproperties.diffusivity.SiddiqiLucasMethod;
+import neqsim.physicalproperties.methods.methodinterface.ConductivityInterface;
+import neqsim.physicalproperties.methods.methodinterface.DensityInterface;
+import neqsim.physicalproperties.methods.methodinterface.DiffusivityInterface;
+import neqsim.physicalproperties.methods.methodinterface.ViscosityInterface;
 import neqsim.physicalproperties.system.PhysicalProperties;
 import neqsim.thermo.phase.PhaseInterface;
 import neqsim.thermo.phase.PhaseSpanWagnerEos;
@@ -41,27 +46,61 @@ public class LiquidPhysicalProperties extends PhysicalProperties {
    */
   public LiquidPhysicalProperties(PhaseInterface phase, int binaryDiffusionCoefficientMethod,
       int multicomponentDiffusionMethod) {
-    super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod);
+    this(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod, defaultConductivityFactory(phase),
+        defaultViscosityFactory(phase), SiddiqiLucasMethod::new, Density::new);
+  }
+
+  /**
+   * Constructs liquid physical properties with subclass-supplied calculator factories, avoiding unused default
+   * allocations.
+   *
+   * @param phase owning thermodynamic phase
+   * @param binaryDiffusionCoefficientMethod binary diffusion method identifier
+   * @param multicomponentDiffusionMethod multicomponent diffusion method identifier
+   * @param conductivityFactory thermal conductivity calculator factory
+   * @param viscosityFactory dynamic viscosity calculator factory
+   * @param diffusivityFactory diffusivity calculator factory
+   * @param densityFactory mass density calculator factory
+   */
+  protected LiquidPhysicalProperties(PhaseInterface phase, int binaryDiffusionCoefficientMethod,
+      int multicomponentDiffusionMethod, Function<PhysicalProperties, ConductivityInterface> conductivityFactory,
+      Function<PhysicalProperties, ViscosityInterface> viscosityFactory,
+      Function<PhysicalProperties, DiffusivityInterface> diffusivityFactory,
+      Function<PhysicalProperties, DensityInterface> densityFactory) {
+    super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod, conductivityFactory, viscosityFactory,
+        diffusivityFactory, densityFactory);
+  }
+
+  /**
+   * Selects the default liquid conductivity calculator factory for the given phase.
+   *
+   * @param phase owning phase
+   * @return conductivity calculator factory
+   */
+  private static Function<PhysicalProperties, ConductivityInterface> defaultConductivityFactory(PhaseInterface phase) {
     if (phase instanceof PhaseSpanWagnerEos) {
-      conductivityCalc = new CO2ConductivityMethod(this);
-      viscosityCalc = new CO2ViscosityMethod(this);
-    } else if (phase.getNumberOfComponents() == 1 && "hydrogen".equalsIgnoreCase(phase.getComponent(0).getName())) {
-      conductivityCalc = new HydrogenConductivityMethod(this);
-      viscosityCalc = new PFCTViscosityMethodHeavyOil(this);
-    } else if (phase.getNumberOfComponents() == 1 && "water".equalsIgnoreCase(phase.getComponent(0).getName())) {
-      conductivityCalc = new WaterConductivityMethod(this);
-      viscosityCalc = new PFCTViscosityMethodHeavyOil(this);
-    } else {
-      // conductivityCalc = new Conductivity(this);
-      conductivityCalc = new PFCTConductivityMethodMod86(this);
-      // viscosityCalc = new Viscosity(this);
-      // viscosityCalc = new FrictionTheoryViscosityMethod(this);
-      // viscosityCalc = new PFCTViscosityMethodMod86(this);
-      // viscosityCalc = new LBCViscosityMethod(this);
-      viscosityCalc = new PFCTViscosityMethodHeavyOil(this);
+      return CO2ConductivityMethod::new;
     }
-    diffusivityCalc = new SiddiqiLucasMethod(this);
-    densityCalc = new Density(this);
+    if (phase.getNumberOfComponents() == 1 && "hydrogen".equalsIgnoreCase(phase.getComponent(0).getName())) {
+      return HydrogenConductivityMethod::new;
+    }
+    if (phase.getNumberOfComponents() == 1 && "water".equalsIgnoreCase(phase.getComponent(0).getName())) {
+      return WaterConductivityMethod::new;
+    }
+    return PFCTConductivityMethodMod86::new;
+  }
+
+  /**
+   * Selects the default liquid viscosity calculator factory for the given phase.
+   *
+   * @param phase owning phase
+   * @return viscosity calculator factory
+   */
+  private static Function<PhysicalProperties, ViscosityInterface> defaultViscosityFactory(PhaseInterface phase) {
+    if (phase instanceof PhaseSpanWagnerEos) {
+      return CO2ViscosityMethod::new;
+    }
+    return PFCTViscosityMethodHeavyOil::new;
   }
 
   /**

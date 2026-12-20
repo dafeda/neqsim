@@ -29,13 +29,9 @@ public class AirPhysicalProperties extends GasPhysicalProperties {
    */
   public AirPhysicalProperties(PhaseInterface phase, int binaryDiffusionCoefficientMethod,
       int multicomponentDiffusionMethod) {
-    super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod);
-    conductivityCalc = new ChungConductivityMethod(this);
-    viscosityCalc = new ChungViscosityMethod(this);
-    diffusivityCalc = new neqsim.physicalproperties.methods.gasphysicalproperties.diffusivity.Diffusivity(this);
-    // diffusivityCalc = new WilkeLeeDiffusivity(this);
-
-    densityCalc = new neqsim.physicalproperties.methods.gasphysicalproperties.density.Density(this);
+    super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod, ChungConductivityMethod::new,
+        ChungViscosityMethod::new, neqsim.physicalproperties.methods.gasphysicalproperties.diffusivity.Diffusivity::new,
+        neqsim.physicalproperties.methods.gasphysicalproperties.density.Density::new);
     this.init(phase);
   }
 }

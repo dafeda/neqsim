@@ -31,10 +31,7 @@ public class AminePhysicalProperties extends LiquidPhysicalProperties {
    */
   public AminePhysicalProperties(PhaseInterface phase, int binaryDiffusionCoefficientMethod,
       int multicomponentDiffusionMethod) {
-    super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod);
-    conductivityCalc = new FilippovConductivityMethod(this);
-    viscosityCalc = new AmineViscosity(this);
-    diffusivityCalc = new AmineDiffusivity(this);
-    densityCalc = new Density(this);
+    super(phase, binaryDiffusionCoefficientMethod, multicomponentDiffusionMethod, FilippovConductivityMethod::new,
+        AmineViscosity::new, AmineDiffusivity::new, Density::new);
   }
 }
