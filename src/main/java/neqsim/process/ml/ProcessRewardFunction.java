@@ -1,5 +1,7 @@
 package neqsim.process.ml;
 
+import java.util.Locale;
+
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -201,7 +203,8 @@ public class ProcessRewardFunction implements Serializable {
       if (i > 0) {
         sb.append(",\n");
       }
-      sb.append("  \"").append(entry.getKey()).append("\": ").append(String.format("%.6f", entry.getValue()));
+      sb.append("  \"").append(entry.getKey()).append("\": ")
+          .append(String.format(Locale.ROOT, "%.6f", entry.getValue()));
       i++;
     }
     sb.append("\n}");

@@ -1,5 +1,7 @@
 package neqsim.process.fielddevelopment.tieback.capacity;
 
+import java.util.Locale;
+
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -252,7 +254,7 @@ public final class TieInCapacityResult implements Serializable {
     builder.append("| Year | Sat req gas | Sat acc gas | Held gas | Bottleneck | Deferred NPV |\n");
     builder.append("|------|-------------|-------------|----------|------------|--------------|\n");
     for (TieInPeriodResult period : periodResults) {
-      builder.append(String.format("| %d | %.2f | %.2f | %.2f | %s | %.1f |\n", period.getYear(),
+      builder.append(String.format(Locale.ROOT, "| %d | %.2f | %.2f | %.2f | %s | %.1f |\n", period.getYear(),
           period.getSatelliteRequest().getGasRateMSm3d(), period.getAcceptedSatellite().getGasRateMSm3d(),
           period.getHeldBackSatellite().getGasRateMSm3d(), period.getPrimaryBottleneck(),
           period.getDeferredValueNpvMusd()));
@@ -270,10 +272,10 @@ public final class TieInCapacityResult implements Serializable {
     builder.append("year,satellite_request_gas_MSm3d,accepted_satellite_gas_MSm3d,");
     builder.append("held_back_gas_MSm3d,bottleneck,deferred_value_npv_MUSD\n");
     for (TieInPeriodResult period : periodResults) {
-      builder.append(
-          String.format("%d,%.6f,%.6f,%.6f,%s,%.6f\n", period.getYear(), period.getSatelliteRequest().getGasRateMSm3d(),
-              period.getAcceptedSatellite().getGasRateMSm3d(), period.getHeldBackSatellite().getGasRateMSm3d(),
-              period.getPrimaryBottleneck(), period.getDeferredValueNpvMusd()));
+      builder.append(String.format(Locale.ROOT, "%d,%.6f,%.6f,%.6f,%s,%.6f\n", period.getYear(),
+          period.getSatelliteRequest().getGasRateMSm3d(), period.getAcceptedSatellite().getGasRateMSm3d(),
+          period.getHeldBackSatellite().getGasRateMSm3d(), period.getPrimaryBottleneck(),
+          period.getDeferredValueNpvMusd()));
     }
     return builder.toString();
   }

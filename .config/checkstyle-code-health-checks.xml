@@ -17,5 +17,10 @@
       <property name="query" value="descendant::DOT[IDENT[@text = ('out', 'err')] and (IDENT[@text = 'System'] or DOT/IDENT[@text = 'System'])]" />
       <message key="matchxpath.match" value="Use Log4j2 in place of System.out or System.err." />
     </module>
+    <module name="MatchXpath">
+      <property name="severity" value="info" />
+      <property name="query" value="//METHOD_CALL[DOT[IDENT[@text = 'String'] and IDENT[@text = 'format']] and ELIST/EXPR[1]/STRING_LITERAL[matches(@text, '%[0-9.+\-# ,]*[fFeEgGaA]')]]" />
+      <message key="matchxpath.match" value="Pass Locale.ROOT to String.format when formatting floating-point values." />
+    </module>
   </module>
 </module>

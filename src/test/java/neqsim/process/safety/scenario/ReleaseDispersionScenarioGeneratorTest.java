@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
+import java.util.Locale;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -211,6 +212,40 @@ class ReleaseDispersionScenarioGeneratorTest {
     assertEquals(2.5, rows.get(3).getAsJsonObject().get("timeS").getAsDouble(), 0.0);
     assertEquals(source.getTotalMassReleased(), exported.get("totalMassReleasedKg").getAsDouble(), 1e-10);
     assertEquals(source.getPressure()[3], rows.get(3).getAsJsonObject().get("pressurePa").getAsDouble(), 1e-6);
+  }
+
+  /** Verifies SourceTermResult JSON and CSV exports remain valid under comma-decimal JVM locales. */
+  @Test
+  void sourceTermExportsRemainLocaleIndependent(@TempDir Path directory) throws Exception {
+    Locale previous = Locale.getDefault();
+    Locale.setDefault(Locale.forLanguageTag("nb-NO"));
+    try {
+      SystemInterface nitrogen = new SystemSrkEos(300.0, 10.0);
+      nitrogen.addComponent("nitrogen", 1.0);
+      nitrogen.setMixingRule("classic");
+      Stream stream = new Stream("nitrogen", nitrogen);
+      stream.setFlowRate(1.0, "kg/sec");
+      ProcessSystem process = new ProcessSystem();
+      process.add(stream);
+      process.run();
+
+      SourceTermResult source = new ReleaseDispersionScenarioGenerator(process).inventoryVolume(1.0).holeDiameter(0.01)
+          .releaseDuration(2.5, 1.0).generateScenarios().get(0).getSourceTerm();
+
+      Path jsonFile = directory.resolve("source-nb.json");
+      source.exportToJSON(jsonFile.toString());
+      JsonObject parsed = JsonParser.parseString(new String(Files.readAllBytes(jsonFile), StandardCharsets.UTF_8))
+          .getAsJsonObject();
+      assertEquals(2.5, parsed.getAsJsonArray("timeSeries").get(3).getAsJsonObject().get("t").getAsDouble(), 0.0);
+
+      Path csvFile = directory.resolve("source-nb.csv");
+      source.exportToCSV(csvFile.toString());
+      List<String> csvLines = Files.readAllLines(csvFile, StandardCharsets.UTF_8);
+      assertEquals(5, csvLines.size());
+      assertEquals(8, csvLines.get(1).split(",", -1).length, "CSV row must have exactly 8 comma-delimited columns");
+    } finally {
+      Locale.setDefault(previous);
+    }
   }
 
   private static BoundaryConditions standardWeather() {
