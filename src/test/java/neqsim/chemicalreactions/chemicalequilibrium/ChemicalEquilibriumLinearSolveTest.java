@@ -1,6 +1,7 @@
 package neqsim.chemicalreactions.chemicalequilibrium;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.lang.reflect.InvocationTargetException;
@@ -108,6 +109,31 @@ class ChemicalEquilibriumLinearSolveTest {
     assertArrayEquals(new double[] {2.0, 2.0}, coefficients[1]);
     assertArrayEquals(new double[] {9.0, 0.0}, rightHandSides[0]);
     assertArrayEquals(new double[] {10.0, 4.0}, rightHandSides[1]);
+  }
+
+  /**
+   * Verifies that linearly dependent stoichiometry rows (such as charge being a linear combination of C, H and O) are
+   * reduced to a full-row-rank basis prioritizing charge and minor solutes over redundant solvent rows.
+   */
+  @Test
+  void rankDeficientStoichiometryDropsDependentSolventRowAndPreservesChargeAndSolutes() {
+    // Species: [water, HCO3-, CO2, CO3--, OH-, H3O+], rows: [C, H, O, Charge] where Charge = 4*C + H - 2*O.
+    double[][] carbonateA = {{0.0, 1.0, 1.0, 1.0, 0.0, 0.0}, {2.0, 1.0, 0.0, 0.0, 1.0, 3.0},
+        {1.0, 3.0, 2.0, 3.0, 1.0, 1.0}, {0.0, -1.0, 0.0, -2.0, -1.0, 1.0}};
+    double[] carbonateB = {0.003, 111.02, 55.51, -0.002};
+    assertArrayEquals(new int[] {0, 2, 3}, ChemicalEquilibrium.selectIndependentRowIndices(carbonateA, carbonateB));
+
+    // All-zero charge row in a neutral reaction set is dropped cleanly.
+    double[][] neutralA = {{1.0, 0.0, 1.0}, {0.0, 1.0, 1.0}, {0.0, 0.0, 0.0}};
+    double[] neutralB = {1.0, 2.0, 0.0};
+    assertArrayEquals(new int[] {0, 1}, ChemicalEquilibrium.selectIndependentRowIndices(neutralA, neutralB));
+
+    // Full-rank matrix retains every row in original order.
+    double[][] fullRankA = {{1.0, 0.0}, {0.0, 1.0}};
+    double[] fullRankB = {0.5, 1.5};
+    int[] kept = ChemicalEquilibrium.selectIndependentRowIndices(fullRankA, fullRankB);
+    assertEquals(2, kept.length);
+    assertArrayEquals(new int[] {0, 1}, kept);
   }
 
   /**
