@@ -441,8 +441,7 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
 
     double qCurrent = computeQ(uVector);
     setfvec();
-    boolean compareResidualAtRoundoff = useResidualFallback || directVle;
-    double currentResidual = compareResidualAtRoundoff ? CommonOps_DDRM.elementMaxAbs(fvecVector) : 0.0;
+    double currentResidual = CommonOps_DDRM.elementMaxAbs(fvecVector);
     setJac();
 
     if (scaleTraceAmounts) {
@@ -497,7 +496,7 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
     double alpha = 1.0;
     double c1 = 1e-4;
     int maxBacktrack = 8;
-    double gibbsRoundoff = compareResidualAtRoundoff ? 8.0 * Math.ulp(qCurrent) : 0.0;
+    double gibbsRoundoff = 8.0 * Math.ulp(qCurrent);
     boolean accepted = false;
     for (int bt = 0; bt < maxBacktrack; bt++) {
       for (int i = 0; i < numberOfComponents; i++) {
@@ -514,9 +513,9 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
           double requiredDecrease = c1 * alpha * slope;
           accepted = qTrial <= qCurrent - requiredDecrease;
           // Near equilibrium Q changes quadratically, while fugacity residuals change linearly.
-          // For direct seeds, break an eight-ulp Gibbs tie using the same residual test as the
-          // endpoint solver. A rejected step still returns to substitution, never convergence.
-          if (compareResidualAtRoundoff && slope > 0.0 && requiredDecrease <= gibbsRoundoff
+          // Break an eight-ulp Gibbs tie using the fugacity residual so roundoff in Q cannot force
+          // unnecessary backtracking or premature termination on near-critical splits.
+          if (!accepted && slope > 0.0 && requiredDecrease <= gibbsRoundoff
               && Math.abs(qTrial - qCurrent) <= gibbsRoundoff) {
             setfvec();
             accepted = CommonOps_DDRM.elementMaxAbs(fvecVector) < currentResidual;
@@ -553,9 +552,9 @@ public class SysNewtonRhapsonTPflash implements java.io.Serializable {
       uNormSq += uVector[i] * uVector[i];
     }
     double change = Math.sqrt(stepNormSq) / Math.max(Math.sqrt(uNormSq), 1e-10);
-    if (requireDescent && change <= 1.0e-10) {
-      // A small damped step alone cannot certify equilibrium. The accepted trial already
-      // has fresh fugacities, so this check needs no additional EOS initialization.
+    if ((requireDescent || (accepted && alpha < 1.0)) && change <= 1.0e-10) {
+      // A small damped or backtracked step alone cannot certify equilibrium. The accepted trial
+      // already has fresh fugacities, so this check needs no additional EOS initialization.
       setfvec();
       return Math.max(change, CommonOps_DDRM.elementMaxAbs(fvecVector));
     }
